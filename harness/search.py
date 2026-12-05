@@ -22,10 +22,26 @@ import urllib.request
 from typing import Any
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
+try:
+    import store as _store
+except ImportError:
+    _store = None  # type: ignore[assignment]
+
 _TIMEOUT_SEC = 8.0
 _CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _CACHE_TTL = 300.0
 _TRACKING_PARAMS = frozenset({"msockid", "fbclid", "gclid", "mc_cid", "mc_eid", "igshid"})
+
+
+def _cfg_get(key: str, default: str = "") -> str:
+    val = os.getenv(key)
+    if val is not None and val.strip():
+        return val.strip()
+    if _store is not None:
+        db_val = _store.get_setting(key, "").strip()
+        if db_val:
+            return db_val
+    return default
 
 
 def _http_json(
@@ -50,6 +66,7 @@ _DLP_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("email", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
     ("iban", re.compile(r"\b[A-Z]{2}\d{2}(?:\s?\d{4}){3,5}(?:\s?\d{1,4})?\b")),
     ("phone", re.compile(r"(?:\+\d{1,3}[\s.-]?)?\(?\d{2,4}\)?[\s.-]\d{3,4}[\s.-]?\d{3,6}")),
+    ("secret", re.compile(r"\b(?:sk-(?:or-v1|proj|live|test)-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b")),
 ]
 
 # Prompt-injection patterns neutralized inside untrusted web snippets.
@@ -140,20 +157,20 @@ def _postprocess(
 
 
 def _select_provider() -> str:
-    explicit = os.getenv("SEARCH_PROVIDER", "").strip().lower()
+    explicit = _cfg_get("SEARCH_PROVIDER").lower()
     if explicit:
         return explicit
-    if os.getenv("BRAVE_API_KEY", "").strip():
+    if _cfg_get("BRAVE_API_KEY"):
         return "brave"
-    if os.getenv("TAVILY_API_KEY", "").strip():
+    if _cfg_get("TAVILY_API_KEY"):
         return "tavily"
-    if os.getenv("SEARXNG_URL", "").strip():
+    if _cfg_get("SEARXNG_URL"):
         return "searxng"
     return "wikipedia"
 
 
 def _search_brave(query: str, max_results: int) -> list[dict[str, str]]:
-    api_key = os.getenv("BRAVE_API_KEY", "").strip()
+    api_key = _cfg_get("BRAVE_API_KEY")
     data = _http_json(
         "https://api.search.brave.com/res/v1/web/search",
         params={"q": query, "count": min(max_results * 2, 10), "safesearch": "strict"},
@@ -168,7 +185,7 @@ def _search_brave(query: str, max_results: int) -> list[dict[str, str]]:
 
 def _search_tavily(query: str, max_results: int, allow_domains: list[str] | None) -> list[dict[str, str]]:
     payload: dict[str, Any] = {
-        "api_key": os.getenv("TAVILY_API_KEY", "").strip(),
+        "api_key": _cfg_get("TAVILY_API_KEY"),
         "query": query,
         "max_results": min(max_results * 2, 10),
         "search_depth": "basic",
@@ -184,9 +201,9 @@ def _search_tavily(query: str, max_results: int, allow_domains: list[str] | None
 
 
 def _search_searxng(query: str, max_results: int) -> list[dict[str, str]]:
-    host = os.getenv("SEARXNG_URL", "http://localhost:8888").rstrip("/")
+    host = _cfg_get("SEARXNG_URL", "http://localhost:8888").rstrip("/")
     params: dict[str, str] = {"q": query, "format": "json", "safesearch": "1"}
-    lang = os.getenv("SEARXNG_LANGUAGE", "").strip()
+    lang = _cfg_get("SEARXNG_LANGUAGE")
     if lang:
         params["language"] = lang
     data = _http_json(f"{host}/search", params=params)
@@ -197,9 +214,19 @@ def _search_searxng(query: str, max_results: int) -> list[dict[str, str]]:
     ]
 
 
+_GERMAN_HINT_RE = re.compile(
+    r"[äöüßÄÖÜ]|\b(?:der|die|das|und|ist|sind|war|wie|was|wer|wo|warum|nicht|für|mit|über|züge)\b",
+    flags=re.IGNORECASE,
+)
+
+
 def _search_wikipedia(query: str, max_results: int) -> list[dict[str, str]]:
     """Zero-config MediaWiki search with progressive prefix shortening (from HiveMind)."""
-    lang = os.getenv("SEARCH_LANG", "en").strip().lower() or "en"
+    explicit_lang = _cfg_get("SEARCH_LANG", "").lower()
+    if explicit_lang:
+        lang = explicit_lang
+    else:
+        lang = "de" if _GERMAN_HINT_RE.search(query) else "en"
     toks = re.findall(r"[^\s]+", query.strip())
     attempts: list[str] = []
     for n in (len(toks), 4, 3, 2):

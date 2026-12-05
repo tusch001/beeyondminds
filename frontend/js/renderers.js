@@ -262,6 +262,20 @@ export function renderPerks(listEl, indicatorEl, state, { onSelect, onEdit }) {
         <i class="bi bi-link-45deg me-1"></i>${escapeHtml(perk.url)}
       </div>
       ${
+        perk.model
+          ? `<div class="small text-secondary text-truncate mt-1" title="${escapeHtml(perk.model)}">
+               <i class="bi bi-cpu me-1"></i>${escapeHtml(perk.model)}
+             </div>`
+          : ''
+      }
+      ${
+        perk.criticModel
+          ? `<div class="small text-secondary text-truncate mt-1" title="Critic: ${escapeHtml(perk.criticModel)}">
+               <i class="bi bi-shield-check me-1"></i>Critic: ${escapeHtml(perk.criticModel)}
+             </div>`
+          : ''
+      }
+      ${
         perk.workdir
           ? `<div class="small text-secondary text-truncate mt-1" title="${escapeHtml(perk.workdir)}">
                <i class="bi bi-folder2 me-1"></i>${escapeHtml(perk.workdir)}

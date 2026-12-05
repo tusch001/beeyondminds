@@ -6,24 +6,67 @@ Every call is logged to runs/<run_id>/usage.jsonl (see PROJECT_PROMPT.md 5.5).
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+import contextvars
 import json
+import logging
 import os
+import random
 import re
 import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
-from openai import BadRequestError, OpenAI
+from openai import APIConnectionError, APITimeoutError, BadRequestError, InternalServerError, OpenAI, RateLimitError
+
+try:
+    import store as _store
+except ImportError:
+    _store = None  # type: ignore[assignment]
+
+logger = logging.getLogger("beeyondminds.llm")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RUNS_DIR = REPO_ROOT / "runs"
 
 # Load .env once without overriding already exported environment variables.
 load_dotenv(REPO_ROOT / ".env", override=False)
+
+# Thread- and request-safe per-call config overrides (replaces mutating global os.environ).
+_CONFIG_OVERRIDES: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar(
+    "beeyondminds_llm_overrides", default={}
+)
+
+_RETRYABLE_ERRORS = (RateLimitError, APITimeoutError, APIConnectionError, InternalServerError)
+_MAX_TRANSIENT_RETRIES = 3
+
+
+@contextmanager
+def config_override(overrides: dict[str, str]) -> Iterator[None]:
+    """Temporarily override LLM config keys strictly for the current execution context."""
+    merged = {**_CONFIG_OVERRIDES.get(), **{k: v for k, v in overrides.items() if v is not None}}
+    token = _CONFIG_OVERRIDES.set(merged)
+    try:
+        yield
+    finally:
+        _CONFIG_OVERRIDES.reset(token)
+
+
+def _cfg_get(key: str) -> str:
+    """Read config value: context override -> process env (.env) -> SQLite store."""
+    ctx_val = _CONFIG_OVERRIDES.get().get(key)
+    if ctx_val is not None and ctx_val.strip():
+        return ctx_val.strip()
+    val = os.getenv(key)
+    if val is not None and val.strip():
+        return val.strip()
+    if _store is not None:
+        return _store.get_setting(key, "").strip()
+    return ""
 
 PROVIDER_BASE_URLS: dict[str, str] = {
     "local": "http://localhost:8080/v1",
@@ -77,14 +120,14 @@ def resolve_config(step: str, model: str | None = None) -> dict[str, Any]:
     prefix = _step_env_prefix(step)
 
     provider = (
-        os.getenv(f"{prefix}_PROVIDER")
-        or os.getenv("LLM_PROVIDER")
+        _cfg_get(f"{prefix}_PROVIDER")
+        or _cfg_get("LLM_PROVIDER")
         or ""
     ).strip().lower()
 
     base_url = (
-        os.getenv(f"{prefix}_BASE_URL")
-        or os.getenv("LLM_BASE_URL")
+        _cfg_get(f"{prefix}_BASE_URL")
+        or _cfg_get("LLM_BASE_URL")
         or PROVIDER_BASE_URLS.get(provider, "")
         or PROVIDER_BASE_URLS["openrouter"]
     ).strip()
@@ -92,8 +135,8 @@ def resolve_config(step: str, model: str | None = None) -> dict[str, Any]:
     local = is_local_endpoint(base_url)
 
     api_key = (
-        os.getenv(f"{prefix}_API_KEY")
-        or os.getenv("LLM_API_KEY")
+        _cfg_get(f"{prefix}_API_KEY")
+        or _cfg_get("LLM_API_KEY")
         or ("local" if local else "")
     ).strip()
 
@@ -104,21 +147,21 @@ def resolve_config(step: str, model: str | None = None) -> dict[str, Any]:
     else:
         alias = (model or "").strip().lower()
         alias_env = {
-            "cheap": os.getenv("LLM_MODEL_CHEAP"),
-            "strong": os.getenv("LLM_MODEL_STRONG"),
-            "strong_other_family": os.getenv("LLM_MODEL_STRONG") or os.getenv("LLM_CRITIC_MODEL"),
+            "cheap": _cfg_get("LLM_MODEL_CHEAP"),
+            "strong": _cfg_get("LLM_MODEL_STRONG"),
+            "strong_other_family": _cfg_get("LLM_MODEL_STRONG") or _cfg_get("LLM_CRITIC_MODEL"),
         }.get(alias)
         resolved_model = (
-            os.getenv(f"{prefix}_MODEL")
+            _cfg_get(f"{prefix}_MODEL")
             or alias_env
-            or os.getenv("LLM_MODEL")
+            or _cfg_get("LLM_MODEL")
             or ("local-model" if local else "deepseek/deepseek-chat")
         ).strip()
 
     default_timeout = 180.0 if local else 90.0
-    timeout = float(os.getenv("LLM_TIMEOUT", str(default_timeout)))
-    temperature = float(os.getenv("LLM_TEMPERATURE", "0.1"))
-    max_tokens = int(os.getenv("LLM_MAX_TOKENS", "1500"))
+    timeout = float(_cfg_get("LLM_TIMEOUT") or str(default_timeout))
+    temperature = float(_cfg_get("LLM_TEMPERATURE") or "0.1")
+    max_tokens = int(_cfg_get("LLM_MAX_TOKENS") or "1500")
 
     if not api_key and not local:
         raise RuntimeError(
@@ -275,16 +318,28 @@ def _call_once(
             kwargs["extra_body"] = {"usage": {"include": True}}
         return kwargs
 
+    def _create_with_retry(json_mode: bool) -> Any:
+        for attempt in range(_MAX_TRANSIENT_RETRIES):
+            try:
+                return client.chat.completions.create(**_build_kwargs(json_mode))
+            except _RETRYABLE_ERRORS as exc:
+                if attempt + 1 >= _MAX_TRANSIENT_RETRIES:
+                    raise
+                delay = (0.8 * (2**attempt)) + random.uniform(0.0, 0.35)
+                logger.warning("Transient LLM error (%s), retrying in %.2fs", type(exc).__name__, delay)
+                time.sleep(delay)
+        raise RuntimeError("Unreachable retry loop exit")
+
     t0 = time.perf_counter()
     try:
-        resp = client.chat.completions.create(**_build_kwargs(use_json_mode))
+        resp = _create_with_retry(use_json_mode)
     except BadRequestError:
         if not use_json_mode:
             raise
         # Provider/model rejected response_format=json_object -> remember & retry without it.
         _NO_JSON_MODE.add((base_url, model))
         t0 = time.perf_counter()
-        resp = client.chat.completions.create(**_build_kwargs(False))
+        resp = _create_with_retry(False)
 
     latency_ms = int((time.perf_counter() - t0) * 1000)
     content = ""

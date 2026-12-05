@@ -65,6 +65,11 @@ const dom = {
   btnPickPerkWorkdir: document.getElementById('btn-pick-perk-workdir'),
   hiddenPerkWorkdirInput: document.getElementById('hidden-perk-workdir-input'),
   perkUrl: document.getElementById('perk-url'),
+  perkModel: document.getElementById('perk-model'),
+  perkCriticModel: document.getElementById('perk-critic-model'),
+  perkModelOptions: document.getElementById('perk-model-options'),
+  perkModelHint: document.getElementById('perk-model-hint'),
+  btnLoadModels: document.getElementById('btn-load-models'),
   perkApiKey: document.getElementById('perk-apikey'),
   btnToggleApiKey: document.getElementById('btn-toggle-apikey'),
   perkModeLocal: document.getElementById('perk-mode-local'),
@@ -132,6 +137,8 @@ function openPerkModal(perk = null) {
   dom.perkForm.reset();
   dom.perkApiKey.type = 'password';
   dom.btnToggleApiKey.innerHTML = '<i class="bi bi-eye"></i>';
+  dom.perkModelOptions.innerHTML = '';
+  dom.perkModelHint.textContent = '';
 
   if (perk) {
     dom.perkModalLabel.textContent = 'Perk / Preset bearbeiten';
@@ -139,6 +146,8 @@ function openPerkModal(perk = null) {
     dom.perkName.value = perk.name || '';
     dom.perkWorkdir.value = perk.workdir || '';
     dom.perkUrl.value = perk.url || '';
+    dom.perkModel.value = perk.model || '';
+    dom.perkCriticModel.value = perk.criticModel || '';
     dom.perkApiKey.value = perk.apiKey || '';
     dom.perkModeLocal.checked = perk.mode !== 'external';
     dom.perkModeExternal.checked = perk.mode === 'external';
@@ -155,15 +164,21 @@ function openPerkModal(perk = null) {
 
 async function sendHarnessReply(userText, attachments) {
   const activePerk = getActivePerk();
-  const workdir = (activePerk && activePerk.workdir)
-    || (state.openedFolder && state.openedFolder.name)
+  const workdir = (state.openedFolder && (state.openedFolder.path || state.openedFolder.name))
+    || (activePerk && activePerk.workdir)
     || '';
 
   const payload = {
     message: userText || '(nur Anhänge)',
+    workspace_id: state.activeSessionId || '',
     workdir,
+    local_path: (state.openedFolder && state.openedFolder.path) || '',
     endpoint: activePerk && activePerk.url ? activePerk.url : '',
     api_key: activePerk && activePerk.apiKey ? activePerk.apiKey : '',
+    model: activePerk && activePerk.model ? activePerk.model : '',
+    critic_model: activePerk && activePerk.criticModel ? activePerk.criticModel : '',
+    mode: activePerk && activePerk.mode ? activePerk.mode : '',
+    preset_id: activePerk && activePerk.presetId ? activePerk.presetId : '',
   };
 
   try {
@@ -244,6 +259,8 @@ async function handleSavePerk(event) {
     name: dom.perkName.value,
     workdir: dom.perkWorkdir.value,
     url: dom.perkUrl.value,
+    model: dom.perkModel.value,
+    criticModel: dom.perkCriticModel.value,
     apiKey: dom.perkApiKey.value,
     mode,
   });
@@ -333,19 +350,23 @@ function buildTreeFromFileList(fileList) {
 }
 
 async function handleOpenFolder() {
-  if (typeof window.showDirectoryPicker === 'function') {
-    try {
-      const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
-      const tree = await readDirectoryHandle(dirHandle);
-      setOpenedFolder({ name: dirHandle.name, tree });
-    } catch (err) {
-      if (err && err.name === 'AbortError') {
-        return; // Benutzer hat die Auswahl abgebrochen
-      }
-      setFolderError('Der Ordner konnte nicht geöffnet werden. Bitte Berechtigungen prüfen.');
+  try {
+    const resp = await fetch('/api/pick-folder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workspace_id: state.activeSessionId || '' }),
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.error) {
+      throw new Error(data.error || `HTTP ${resp.status}`);
     }
-  } else {
-    dom.hiddenFolderInput.click();
+    if (data.cancelled || !data.path) {
+      return;
+    }
+    const tree = (data.files || []).map((f) => ({ name: f.name, kind: 'file' }));
+    setOpenedFolder({ name: data.name || data.path, path: data.path, tree });
+  } catch (err) {
+    setFolderError(`Ordner konnte nicht geöffnet werden (${err.message}). Läuft python harness/server.py?`);
   }
 }
 
@@ -399,6 +420,36 @@ function exportActiveSessionAsMarkdown() {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+async function loadAvailableModels() {
+  const url = (dom.perkUrl.value || '').trim();
+  const presetId = dom.perkId.value || '';
+  const params = new URLSearchParams();
+  if (url) params.set('url', url);
+  if (presetId) params.set('preset_id', presetId);
+
+  dom.btnLoadModels.disabled = true;
+  dom.perkModelHint.textContent = 'Lade Modelle …';
+  try {
+    const resp = await fetch(`/api/models?${params.toString()}`);
+    const data = await resp.json();
+    if (!resp.ok || data.error) {
+      throw new Error(data.error || `HTTP ${resp.status}`);
+    }
+    dom.perkModelOptions.innerHTML = '';
+    for (const m of data.models || []) {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.label = m.name || m.id;
+      dom.perkModelOptions.appendChild(opt);
+    }
+    dom.perkModelHint.textContent = `${data.count} Modelle geladen – tippen oder aus der Liste wählen.`;
+  } catch (err) {
+    dom.perkModelHint.textContent = `Modelle konnten nicht geladen werden: ${err.message}`;
+  } finally {
+    dom.btnLoadModels.disabled = false;
+  }
 }
 
 function bindEvents() {
@@ -456,17 +507,21 @@ function bindEvents() {
   dom.btnAddPerk.addEventListener('click', () => openPerkModal(null));
   dom.perkForm.addEventListener('submit', handleSavePerk);
   dom.btnDeletePerk.addEventListener('click', handleDeletePerk);
+  dom.btnLoadModels.addEventListener('click', loadAvailableModels);
 
   dom.btnPickPerkWorkdir.addEventListener('click', async () => {
-    if (typeof window.showDirectoryPicker === 'function') {
-      try {
-        const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
-        dom.perkWorkdir.value = dirHandle.name;
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
+    try {
+      const resp = await fetch('/api/pick-folder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await resp.json();
+      if (resp.ok && !data.cancelled && data.path) {
+        dom.perkWorkdir.value = data.path;
       }
-    } else {
-      dom.hiddenPerkWorkdirInput.click();
+    } catch {
+      // Fallback ignored when backend is offline
     }
   });
 

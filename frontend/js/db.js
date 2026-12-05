@@ -60,6 +60,8 @@ export async function savePerk(perk) {
     name: perk.name.trim(),
     workdir: (perk.workdir || '').trim(),
     url: perk.url.trim(),
+    model: (perk.model || '').trim(),
+    criticModel: (perk.criticModel || '').trim(),
     apiKey: perk.apiKey || '',
     mode: perk.mode === 'external' ? 'external' : 'local',
     updatedAt: Date.now(),

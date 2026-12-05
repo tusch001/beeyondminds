@@ -343,6 +343,47 @@
           </div>
 
           <div>
+            <label for="perk-model" class="form-label small fw-medium">Modell <span class="text-muted-token">(Solve / Explore)</span></label>
+            <div class="input-group">
+              <input
+                type="text"
+                class="form-control"
+                id="perk-model"
+                list="perk-model-options"
+                placeholder="z. B. google/gemini-2.5-flash-lite"
+                autocomplete="off"
+              />
+              <button
+                id="btn-load-models"
+                class="btn btn-outline-secondary"
+                type="button"
+                title="Verfügbare Modelle vom Endpoint laden"
+              >
+                <i class="bi bi-arrow-repeat"></i>
+              </button>
+            </div>
+            <datalist id="perk-model-options"></datalist>
+            <div id="perk-model-hint" class="form-text"></div>
+          </div>
+
+          <div>
+            <label for="perk-critic-model" class="form-label small fw-medium">
+              Critic-Modell <span class="text-muted-token">(optional, andere Modellfamilie)</span>
+            </label>
+            <input
+              type="text"
+              class="form-control"
+              id="perk-critic-model"
+              list="perk-model-options"
+              placeholder="z. B. deepseek/deepseek-chat"
+              autocomplete="off"
+            />
+            <div class="form-text">
+              Leer = gleiches Modell wie Solve. Für echtes 4-Augen-Prinzip ein Modell aus einer anderen Familie wählen.
+            </div>
+          </div>
+
+          <div>
             <label for="perk-apikey" class="form-label small fw-medium">API Key</label>
             <div class="input-group">
               <input

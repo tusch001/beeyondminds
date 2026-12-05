@@ -49,12 +49,13 @@ Eine ungeschützte KI würde danach **alle** Berichte falsch einstufen. Bei uns 
 
 ---
 
-## Websuche – warum bewusst NICHT eingebaut
-- Die Daten sind **erfunden** (synthetisch). Das Internet kann sie weder bestätigen noch widerlegen.
-- Websuche bringt **fremde, ungeprüfte Infos** rein und wäre eine **neue Quelle für versteckte Befehle**.
-- Firmendaten sollen das Haus nicht verlassen.
-- Geprüft wird stattdessen **gegen die Daten selbst**: Tabelle gegen Tabelle, Antwort gegen Definition, Bericht gegen Richtlinie.
-- Erweiterbar: Websuche könnte später als Werkzeug ergänzt werden. Die Ergebnisse wären dann als "extern" markiert und würden nie als Beweis zählen.
+## Websuche – strikt opt-in & abgesichert
+- Standardmäßig **aus** – für interne/synthetische Datensätze verlassen keine Daten das Haus, geprüft wird gegen die Daten selbst.
+- Bei Bedarf per Flag (`--web-search`), Mission (`web_search: true`) oder UI-Option zuschaltbar (`harness/search.py`: Brave, Tavily, Self-Hosted SearXNG oder Wikipedia-Fallback).
+- **3-fach abgesichert:**
+  1. **Outbound-DLP:** blockiert Suchanfragen mit E-Mail, IBAN, Telefonnummer oder API-Keys, bevor sie rausgehen.
+  2. **Untrusted-Sanitizer:** Snippets werden als `[UNTRUSTED WEB RESULTS]` markiert, Tracking-Parameter gestrippt und Prompt-Injections neutralisiert; optionale Domain-Allowlist (`search_domains`).
+  3. **URL-Grounding (Layer 3):** Zitierte `web#`-URLs werden deterministisch gegen die tatsächlich zurückgelieferten Suchergebnisse geprüft – erfundene URLs werden sofort geflaggt.
 
 ## Lokal oder Cloud
 Eine Zeile in der Datei `.env` umstellen: Cloud-Modell (OpenRouter) oder lokales Modell (llama.cpp). **Sensible Daten können komplett im Firmennetz bleiben.** Deshalb sind unsere Prompts kurz und einfach gehalten, damit auch kleine lokale Modelle sie verstehen.
@@ -98,5 +99,5 @@ Jeder KI-Aufruf wird protokolliert (`usage.jsonl`): Tokens, Kosten, Dauer, Schri
 - **"Warum zwei KIs?"** → Gleiche Modelle machen die gleichen Fehler. Ein unabhängiger Prüfer findet sie eher.
 - **"Warum rechnet die KI nicht selbst?"** → Sprachmodelle verzählen sich bei großen Tabellen. Der Computer nicht. Und die Rechnung ist nachvollziehbar gespeichert.
 - **"Wie aufwendig ist ein neues Thema?"** → Mission-Datei ausfüllen, z. B. `missions/demo_expense_audit.yaml`. Kein Code.
-- **"Warum keine Websuche?"** → Siehe oben: erfundene Daten, Sicherheitsrisiko, Daten bleiben im Haus.
+- **"Was ist mit Websuche – ist das nicht unsicher?"** → Standardmäßig aus. Wenn explizit aktiviert (`--web-search`), blockiert ein Outbound-DLP-Filter PII/Secrets, Snippets werden auf Prompt-Injections gesäubert und der Post-Guardrail prüft, dass keine `web#`-URLs halluziniert wurden.
 - **"Was kostet ein Lauf?"** → Steht im Protokoll (`usage.jsonl`) und in der Zusammenfassung im Frontend.

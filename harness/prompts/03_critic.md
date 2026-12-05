@@ -43,4 +43,4 @@ JSON FORMAT:
   "compute": null,
   "search": null
 }
-Optional factual crosscheck (max 1 round): if you need to verify a number or claim yourself, set "compute" (pandas code storing output in `result`, tables in `t`, helpers `num(s)`/`dt(s)`) or "search" (only if web search is enabled). Otherwise leave both null.
+Optional factual crosscheck (max 1 round): if you need to verify a number or claim yourself, set "compute" (pandas code storing output in `result`, tables in `t`, helpers `num(s)`/`dt(s)`) or "search" (3-6 clean keywords, ONLY if `[WEB SEARCH ENABLED]` appears in CONTEXT; never include personal data or internal IDs). Never cite `web#` URLs not returned in a WEB SEARCH round. Otherwise leave both null.

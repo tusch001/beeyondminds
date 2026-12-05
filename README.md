@@ -1023,108 +1023,85 @@ Never commit the `.env` file.
 
 ---
 
-### 16. Model Configuration
+### 16. Model Setup (Local & Cloud)
 
-The harness uses an OpenAI-compatible model interface.
+`harness/llm.py` speaks standard OpenAI Chat Completions — any local server or cloud router works without code changes.
 
-The model provider can be configured through environment variables.
+#### 1. Local Models (On-Premise, no API key)
 
-#### Cloud Models — OpenRouter
+| Engine | Start server & load any model | `.env` config |
+|---|---|---|
+| **Ollama** | `ollama pull qwen2.5:7b` (or `llama3.1:8b`, `mistral`, ...) | `LLM_PROVIDER=ollama` + `LLM_MODEL=qwen2.5:7b` |
+| **llama.cpp** | `llama-server -m path/to/model.gguf --port 8080` | `LLM_PROVIDER=local` + `LLM_MODEL=local-model` |
+| **LM Studio** | Load any GGUF model → *Local Server* (`:1234`) | `LLM_PROVIDER=lmstudio` + `LLM_MODEL=<loaded-id>` |
 
-Example `.env` configuration:
+> Any other local OpenAI-compatible server (vLLM, Jan, LocalAI): set `LLM_BASE_URL=http://localhost:<port>/v1` + `LLM_MODEL=<id>`.
 
-```dotenv
-LLM_BASE_URL=https://openrouter.ai/api/v1
-LLM_API_KEY=your-api-key
-LLM_MODEL=your-model-id
-TEAM_MEMBER=your-name
-```
+#### 2. Cloud Models & Routers
 
-#### Local Models — llama.cpp
+| Provider | `.env` config | Notes |
+|---|---|---|
+| **OpenRouter** *(1 key for all models)* | `LLM_PROVIDER=openrouter`, `LLM_API_KEY=...`, `LLM_MODEL=google/gemini-2.5-flash-lite` | Access Gemini, Claude, GPT, DeepSeek, Qwen, Llama via one endpoint |
+| **DeepSeek / OpenAI / Z.AI / OpenCode** | `LLM_PROVIDER=deepseek` *(or `openai`, `zai`, `opencode`)* + `LLM_API_KEY` + `LLM_MODEL` | Built-in base URLs |
+| **Custom OpenAI-compatible API** | `LLM_BASE_URL=https://.../v1` + `LLM_API_KEY` + `LLM_MODEL` | Works with Azure, Groq, Together, Mistral, etc. |
 
-Start a compatible local model server and configure:
+#### 3. Independent 2-Model Setup (SOLVE ≠ CRITIC)
 
-```dotenv
-LLM_BASE_URL=http://localhost:8080/v1
-LLM_API_KEY=local
-LLM_MODEL=your-local-model-id
-TEAM_MEMBER=your-name
-```
-
-#### Local Models — Ollama
-
-An OpenAI-compatible Ollama endpoint can also be used as a target integration.
+Use a second model family for independent review. Three equivalent ways:
 
 ```dotenv
-LLM_BASE_URL=http://localhost:11434/v1
-LLM_API_KEY=ollama
-LLM_MODEL=your-local-model-id
-TEAM_MEMBER=your-name
+# .env – global default
+LLM_MODEL=google/gemini-2.5-flash-lite
+LLM_CRITIC_MODEL=openai/gpt-4o-mini
 ```
 
-The configured model identifier must match the model exposed by the respective server.
+```yaml
+# missions/<name>.yaml – per mission
+models:
+  solve: "google/gemini-2.5-flash-lite"
+  critic: "deepseek/deepseek-chat"
+```
 
-Local execution provides greater control over where data is processed.
+```powershell
+# CLI – per run
+python harness/run.py --mission missions/demo_expense_audit.yaml --critic-model openai/gpt-4o-mini
+```
 
-It does not eliminate the need for privacy checks, secure logging, or execution isolation.
+In the **UI**, open *Presets → Neu/Bearbeiten*, set **Modell** and **Critic-Modell**.
+The ⟳ button next to *Modell* loads all available model IDs from the endpoint
+(`GET /api/models`, cached 10 min) so you can pick from OpenRouter, Ollama, LM Studio, etc.
 
-Provider compatibility and structured output behavior should be validated before production use.
+#### 4. UI / Backend SQLite Presets
+
+Keys and presets can also be managed via the backend SQLite store (`runs/config.db`, gitignored; secrets are never returned in plaintext):
+- 1-click starter templates: `GET /api/presets/templates` · `POST /api/presets/templates/<id>`
+- Custom presets & global settings: `/api/presets` · `/api/settings`
 
 ---
 
 ### 17. Running a Mission
 
-The following commands describe the intended CLI interface.
-
-**Development status:** The core pipeline must be implemented before these commands can complete full mission executions.
-
-#### Sales KPI Analysis
-
 ```bash
-python harness/run.py \
-  --mission missions/uc1_sales_kpis.yaml
+# Mission run (full or limited sample)
+python harness/run.py --mission missions/demo_expense_audit.yaml
+python harness/run.py --mission missions/uc1_sales_kpis.yaml --limit 3
+
+# Override model or enable opt-in DLP-guarded web search
+python harness/run.py --mission missions/uc2_service_reports.yaml --limit 5 --model openai/gpt-4o-mini
+python harness/run.py --question "Check policy conflicts" --data-dir data/demo_expense_audit
+
+# Start local Web UI + API server (http://127.0.0.1:8765/)
+python harness/server.py
 ```
-
-#### Service Report Analysis
-
-```bash
-python harness/run.py \
-  --mission missions/uc2_service_reports.yaml
-```
-
-#### Customer Communication
-
-```bash
-python harness/run.py \
-  --mission missions/uc3_customer_emails.yaml
-```
-
-#### Limited Development Run
-
-Use the `--limit` parameter to restrict the number of items processed per task.
-
-```bash
-python harness/run.py \
-  --mission missions/uc1_sales_kpis.yaml \
-  --limit 3
-```
-
-#### Override the Default Model
-
-```bash
-python harness/run.py \
-  --mission missions/uc1_sales_kpis.yaml \
-  --model your-model-id \
-  --limit 3
-```
-
-#### CLI Parameters
 
 | Parameter | Description |
 |---|---|
-| `--mission` | Path to the mission configuration |
-| `--limit` | Optional maximum number of items per task |
-| `--model` | Optional default model override |
+| `--mission` | Path to mission YAML (`missions/*.yaml`) |
+| `--limit` | Max items per task (for cheap dev runs) |
+| `--model` | Override default model for all steps |
+| `--resume` | Resume an existing `run_id` from checkpoints |
+| `--question` / `--data-dir` | Ad-hoc Q&A on any data folder |
+| `--web-search` | Enable opt-in web search (outbound DLP + injection filter) |
 
 ---
 
@@ -1189,8 +1166,6 @@ Define:
 - Known open questions
 
 #### Step 3 — Execute the Mission
-
-Once the core execution pipeline is available:
 
 ```bash
 python harness/run.py \
@@ -1443,28 +1418,19 @@ The architecture is designed to demonstrate that reliable agent execution does n
 
 ### 26. Project Status and Limitations
 
-**Status: Hackathon MVP — under development.**
+**Status: Working Hackathon MVP.**
 
-The repository defines the architecture, mission configuration, execution interfaces, example datasets, and frontend integration contract.
+The core backend pipeline (`load` → `profile` → `checks` → `EXPLORE` → `SOLVE` + `compute`/`search` → `CRITIC` → guardrails & `merge` → `results.json`), the hardened AST compute sandbox, the SQLite preset/workspace store, and the local HTTP bridge (`harness/server.py`) are implemented and running end-to-end.
 
-Some core functions remain implementation placeholders.
+Current limitations (vs. enterprise production deployment):
 
-The documented execution pipeline describes the intended system behavior and must be validated through completed implementations and end-to-end testing.
+- In-process AST sandbox instead of OS/container process isolation for `compute()`
+- Local single-node `ThreadingHTTPServer` + SQLite without authentication/RBAC or TLS
+- Heuristic regex/pattern checks may produce false positives or miss novel adversarial inputs
+- Uncalibrated LLM confidence scores and dependence on model quality
+- Business ambiguities still require explicit human review and sign-off
 
-Current limitations include:
-
-- Incomplete core execution functionality
-- No demonstrated production-grade computation isolation
-- Potential false positives and false negatives in anomaly detection
-- Dependence on language model quality
-- Uncalibrated model confidence assessments
-- Limited guarantees against adversarial input
-- Business ambiguities that require human decisions
-- No demonstrated production-grade authorization framework
-
-The harness should not be considered a certified security, compliance, or autonomous business execution platform.
-
-Its purpose is to establish a transparent and extensible foundation for controlled AI agent execution.
+The harness should not be considered a certified security, compliance, or autonomous business execution platform. Its purpose is to establish a transparent, lightweight foundation for controlled AI agent execution.
 
 ---
 
