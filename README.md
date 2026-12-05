@@ -1182,7 +1182,7 @@ python harness/server.py
 
 ### 17b. VS Code Integration
 
-The harness ships with three levels of VS Code support:
+The harness ships with three levels of VS Code support. **Full step-by-step setup: [`docs/VS_CODE.md`](docs/VS_CODE.md).**
 
 1. **Tasks** (`.vscode/tasks.json`): *Terminal → Run Task* →
    `Harness: Server starten`, `Harness: Demo-Run (Spesen)`, `Harness: Benchmark (offline)`.
@@ -1546,6 +1546,7 @@ The harness should not be considered a certified security, compliance, or autono
 | [TODO.md](TODO.md) | Development tasks and milestones |
 | [Mission Template](missions/_template.yaml) | Starting point for new business domains |
 | [Frontend Documentation](frontend/README.md) | Results viewer requirements |
+| [VS Code Setup](docs/VS_CODE.md) | Custom Endpoint models, MCP tools, tasks, troubleshooting |
 | [Core Rules](harness/rules.md) | Agent operating principles |
 
 ---
