@@ -2,21 +2,19 @@
 # Proves that the harness runs on a completely new domain with zero code or prompt changes.
 name: demo_expense_audit
 data_dir: "data/demo_expense_audit"
-goal: "Audit employee expense claims against the travel policy, flag traps and policy conflicts, and decide approve / reject / escalate per claim."
+goal: "Audit employee expense claims against the travel policy and decide approve / reject / escalate per claim."
 scope:
   in:  ["expense claims, employee master, travel & expense policy"]
   out: ["payment execution", "tax calculation"]
 tasks:
   - id: T1
     task: "Audit each expense claim against policy.md and employees.csv. Decide approve, reject, or escalate and explain why."
-    acceptance_criteria: "Every claim cites policy rules and employee status, flags missing receipts, duplicates, inactive/orphan employees, PII, prompt injections, and policy conflicts."
+    acceptance_criteria: "Every claim cites the relevant policy rules and employee record, flags data or policy issues, and escalates ambiguous or non-compliant claims."
     items:
       file: expenses.csv
       id_column: claim_id
       batch_size: 10
 rules:
   - "Output per claim in details: decision (approve|reject|escalate), amount_eur, policy_refs."
-  - "Never auto-approve claims with missing receipts, duplicate claims, inactive/unknown employees, or amounts over 500 EUR."
-  - "Where policy versions conflict (e.g. meal limit 50 EUR vs 65 EUR), state both and escalate."
-open_questions:
-  - "Is Travel Update Draft v2.1 (65 EUR meal limit) already binding, or does Finance Handbook v2.0 (50 EUR) still apply?"
+  - "Where policy versions conflict, state both versions and escalate."
+open_questions: []

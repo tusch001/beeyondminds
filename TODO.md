@@ -46,7 +46,7 @@ Milestone = what must work before the next phase starts.
 
 **Offen bis Pitch**
 - [x] `PITCH.md` kurz mit dem finalen Stand abgeglichen (Websuche + DLP + 3-Schichten-Injection-Schutz + Live-UI auf `http://127.0.0.1:8765/`)
-- [ ] Optional: `demo_expense_audit.yaml` Trap-Hinweise aus `rules`/`open_questions` straffen, falls die Demo-Falle komplett überraschend wirken soll
+- [x] Optional: `demo_expense_audit.yaml` Trap-Hinweise aus `rules`/`open_questions` straffen, falls die Demo-Falle komplett überraschend wirken soll
 
 ---
 
