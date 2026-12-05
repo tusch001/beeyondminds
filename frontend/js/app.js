@@ -493,14 +493,19 @@ async function uploadFilesToActiveWorkspace(fileEntries) {
 async function loadAvailableModels() {
   const url = (dom.perkUrl.value || '').trim();
   const presetId = dom.perkId.value || '';
-  const params = new URLSearchParams();
-  if (url) params.set('url', url);
-  if (presetId) params.set('preset_id', presetId);
 
   dom.btnLoadModels.disabled = true;
   dom.perkModelHint.textContent = 'Lade Modelle …';
   try {
-    const resp = await fetch(`/api/models?${params.toString()}`);
+    const resp = await fetch('/api/models', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url,
+        preset_id: presetId,
+        api_key: dom.perkApiKey.value || '',
+      }),
+    });
     const data = await resp.json();
     if (!resp.ok || data.error) {
       throw new Error(data.error || `HTTP ${resp.status}`);

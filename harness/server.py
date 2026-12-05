@@ -49,11 +49,22 @@ _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _MODELS_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 _MODELS_TTL_SEC = 600.0
 
+_EXTRA_ALLOWED_HOSTS = {
+    h.strip().lower()
+    for h in os.getenv("HARNESS_ALLOWED_HOSTS", "").split(",")
+    if h.strip()
+}
+
+
+def _allowed_hosts() -> set[str]:
+    return {
+        (urlparse(u).hostname or "").lower()
+        for u in llm.PROVIDER_BASE_URLS.values()
+    } | {"localhost", "127.0.0.1", "::1"} | _EXTRA_ALLOWED_HOSTS
+
+
 logger = logging.getLogger("beeyondminds.server")
-_ALLOWED_HOSTS = {
-    (urlparse(u).hostname or "").lower()
-    for u in llm.PROVIDER_BASE_URLS.values()
-} | {"localhost", "127.0.0.1", "::1"}
+_ALLOWED_HOSTS = _allowed_hosts()
 
 
 _PICK_FOLDER_SCRIPT = (
@@ -77,8 +88,22 @@ def _pick_native_folder(initial_dir: str = "") -> str:
     return (proc.stdout or "").strip()
 
 
+_FALLBACK_MODELS: dict[str, list[dict[str, Any]]] = {
+    "api.anthropic.com": [
+        {"id": "claude-opus-5-5", "name": "Claude Opus 5.5"},
+        {"id": "claude-sonnet-5", "name": "Claude Sonnet 5"},
+        {"id": "claude-haiku-4-5", "name": "Claude Haiku 4.5"},
+        {"id": "claude-sonnet-4-6", "name": "Claude Sonnet 4.6"},
+    ],
+}
+
+
 def _fetch_models(base_url: str, api_key: str) -> list[dict[str, Any]]:
-    """Fetch available model IDs from an OpenAI-compatible `/models` endpoint (cached)."""
+    """Fetch available model IDs from an OpenAI-compatible `/models` endpoint (cached).
+
+    Anthropic's compatibility layer is chat-completions-only, so a curated list is
+    returned when its `/models` probe fails.
+    """
     cache_key = base_url.rstrip("/")
     cached = _MODELS_CACHE.get(cache_key)
     if cached and (time.time() - cached[0]) < _MODELS_TTL_SEC:
@@ -87,30 +112,71 @@ def _fetch_models(base_url: str, api_key: str) -> list[dict[str, Any]]:
     headers = {"Accept": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
-    req = urllib.request.Request(f"{cache_key}/models", headers=headers)
-    with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310 (allowlisted host)
-        payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+    try:
+        req = urllib.request.Request(f"{cache_key}/models", headers=headers)
+        with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310 (allowlisted host)
+            payload = json.loads(resp.read().decode("utf-8", errors="replace"))
 
-    models: list[dict[str, Any]] = []
-    for entry in payload.get("data") or []:
-        if not isinstance(entry, dict):
-            continue
-        mid = str(entry.get("id") or "").strip()
-        if not mid:
-            continue
-        pricing = entry.get("pricing") or {}
-        models.append(
-            {
-                "id": mid,
-                "name": str(entry.get("name") or mid),
-                "context": entry.get("context_length") or entry.get("context_window"),
-                "prompt_price": pricing.get("prompt") if isinstance(pricing, dict) else None,
-                "completion_price": pricing.get("completion") if isinstance(pricing, dict) else None,
-            }
-        )
+        models: list[dict[str, Any]] = []
+        for entry in payload.get("data") or []:
+            if not isinstance(entry, dict):
+                continue
+            mid = str(entry.get("id") or "").strip()
+            if not mid:
+                continue
+            pricing = entry.get("pricing") or {}
+            models.append(
+                {
+                    "id": mid,
+                    "name": str(entry.get("name") or mid),
+                    "context": entry.get("context_length") or entry.get("context_window"),
+                    "prompt_price": pricing.get("prompt") if isinstance(pricing, dict) else None,
+                    "completion_price": pricing.get("completion") if isinstance(pricing, dict) else None,
+                }
+            )
+    except Exception:
+        host = (urlparse(cache_key).hostname or "").lower()
+        fallback = _FALLBACK_MODELS.get(host)
+        if fallback:
+            models = [dict(m) for m in fallback]
+        else:
+            raise
+
     models.sort(key=lambda m: m["id"].lower())
     _MODELS_CACHE[cache_key] = (time.time(), models)
     return models
+
+
+def _model_source(
+    *,
+    url: str = "",
+    provider: str = "",
+    preset_id: str = "",
+    api_key: str = "",
+) -> tuple[str, str]:
+    """Resolve a model-list endpoint and key from request fields, preset or global config."""
+    preset = store.get_preset_raw(preset_id) if preset_id else None
+    base_url = (url or (preset.get("url") if preset else "") or "").strip()
+    provider = str(provider or "").strip().lower()
+    if not base_url and provider:
+        base_url = llm.PROVIDER_BASE_URLS.get(provider, "")
+    if not base_url:
+        try:
+            base_url = llm.resolve_config("solve")["base_url"]
+        except RuntimeError:
+            base_url = ""
+    if not base_url or not _is_allowed_endpoint(base_url):
+        raise ValueError("Missing or disallowed model endpoint.")
+    key = (
+        api_key
+        or (preset.get("api_key") if preset else "")
+        or os.getenv("LLM_API_KEY")
+        or (store.get_setting("LLM_API_KEY") if store else "")
+        or ""
+    ).strip()
+    if not key and llm.is_local_endpoint(base_url):
+        key = "local"
+    return base_url, key
 
 
 def _safe_step_summary() -> dict[str, dict[str, Any]]:
@@ -557,31 +623,19 @@ class HarnessHandler(SimpleHTTPRequestHandler):
 
         if path == "/api/models":
             qs = parse_qs(parsed.query)
-            preset_id = (qs.get("preset_id") or [""])[0].strip()
-            preset = store.get_preset_raw(preset_id) if preset_id else None
-            base_url = (qs.get("url") or [""])[0].strip() or (preset.get("url") if preset else "")
-            provider = (qs.get("provider") or [""])[0].strip().lower()
-            if not base_url and provider:
-                base_url = llm.PROVIDER_BASE_URLS.get(provider, "")
-            if not base_url:
-                try:
-                    base_url = llm.resolve_config("solve")["base_url"]
-                except RuntimeError:
-                    base_url = ""
-            if not base_url or not _is_allowed_endpoint(base_url):
-                self._send_json({"error": "Missing or disallowed model endpoint."}, status=HTTPStatus.BAD_REQUEST)
-                return
-            api_key = str(preset.get("api_key") or "") if preset else ""
-            if not api_key:
-                api_key = (os.getenv("LLM_API_KEY") or (store.get_setting("LLM_API_KEY") if store else "") or "").strip()
-            if not api_key and llm.is_local_endpoint(base_url):
-                api_key = "local"
             try:
+                base_url, api_key = _model_source(
+                    url=(qs.get("url") or [""])[0],
+                    provider=(qs.get("provider") or [""])[0],
+                    preset_id=(qs.get("preset_id") or [""])[0],
+                )
                 models = _fetch_models(base_url, api_key)
                 self._send_json({"base_url": base_url, "count": len(models), "models": models})
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
             except Exception as exc:
                 self._send_json(
-                    {"base_url": base_url, "models": [], "error": f"{type(exc).__name__}: {exc}"},
+                    {"models": [], "error": f"{type(exc).__name__}: {exc}"},
                     status=HTTPStatus.BAD_GATEWAY,
                 )
             return
@@ -646,6 +700,25 @@ class HarnessHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         if not self._require_auth_if_enabled(path):
+            return
+
+        if path == "/api/models":
+            try:
+                payload = self._read_json_body()
+                base_url, api_key = _model_source(
+                    url=str(payload.get("url") or ""),
+                    provider=str(payload.get("provider") or ""),
+                    preset_id=str(payload.get("preset_id") or ""),
+                    api_key=str(payload.get("api_key") or ""),
+                )
+                models = _fetch_models(base_url, api_key)
+                self._send_json({"base_url": base_url, "count": len(models), "models": models})
+            except PermissionError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            except Exception as exc:
+                self._send_json({"error": f"{type(exc).__name__}: {exc}"}, status=HTTPStatus.BAD_GATEWAY)
             return
 
         if path == "/api/auth/register":

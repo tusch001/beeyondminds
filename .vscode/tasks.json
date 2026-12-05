@@ -4,7 +4,8 @@
     {
       "label": "Harness: Server starten",
       "type": "shell",
-      "command": "python harness/server.py --port 8765",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["harness/server.py", "--port", "8765"],
       "isBackground": true,
       "problemMatcher": [],
       "presentation": {
@@ -16,13 +17,15 @@
     {
       "label": "Harness: Demo-Run (Spesen)",
       "type": "shell",
-      "command": "python harness/run.py --mission missions/demo_expense_audit.yaml --limit 3",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["harness/run.py", "--mission", "missions/demo_expense_audit.yaml", "--limit", "3"],
       "problemMatcher": []
     },
     {
       "label": "Harness: Benchmark (offline)",
       "type": "shell",
-      "command": "python harness/bench.py",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["harness/bench.py"],
       "problemMatcher": []
     }
   ]

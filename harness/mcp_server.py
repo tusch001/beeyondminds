@@ -12,6 +12,7 @@ Protocol: JSON-RPC 2.0, newline-delimited, stdout = protocol only, stderr = logs
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -24,7 +25,9 @@ RUNS_DIR = REPO_ROOT / "runs"
 if str(HARNESS_DIR) not in sys.path:
     sys.path.insert(0, str(HARNESS_DIR))
 
+import llm  # noqa: E402
 import run as harness_run  # noqa: E402
+import store  # noqa: E402
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_INFO = {"name": "beeyondminds-harness", "version": "1.0.0"}
@@ -63,6 +66,70 @@ def _resolve_mission(name: str) -> str:
     return str(path)
 
 
+def _find_preset(ref: str) -> dict[str, Any]:
+    """Resolve a stored preset by exact id or case-insensitive name substring."""
+    raw = str(ref or "").strip()
+    if not raw:
+        raise ValueError("Missing 'preset'.")
+    exact = store.get_preset_raw(raw)
+    if exact is not None:
+        return exact
+    needle = raw.lower()
+    for item in store.list_presets():
+        if needle in str(item.get("name", "")).lower() or item.get("id") == raw:
+            found = store.get_preset_raw(str(item["id"]))
+            if found is not None:
+                return found
+    available = ", ".join(p.get("name", p.get("id", "")) for p in store.list_presets()) or "none"
+    raise ValueError(f"Unknown preset '{ref}'. Available: {available}")
+
+
+def _preset_overrides(preset: dict[str, Any] | None) -> dict[str, str]:
+    """Build non-destructive LLM config overrides for a stored preset."""
+    if not preset:
+        return {}
+    overrides: dict[str, str] = {}
+    url = str(preset.get("url") or "").strip()
+    api_key = str(preset.get("api_key") or "").strip()
+    critic_url = str(preset.get("critic_url") or "").strip()
+    critic_key = str(preset.get("critic_api_key") or "").strip()
+
+    if url:
+        overrides["LLM_BASE_URL"] = url
+        if str(preset.get("mode") or "").lower() == "local" or llm.is_local_endpoint(url):
+            overrides["LLM_EXPLORE_BASE_URL"] = url
+            if not critic_url:
+                overrides["LLM_CRITIC_BASE_URL"] = url
+    if api_key:
+        overrides["LLM_API_KEY"] = api_key
+    if critic_url:
+        overrides["LLM_CRITIC_BASE_URL"] = critic_url
+        if critic_key:
+            overrides["LLM_CRITIC_API_KEY"] = critic_key
+        elif llm.is_local_endpoint(critic_url):
+            overrides["LLM_CRITIC_API_KEY"] = "local"
+    elif critic_key:
+        overrides["LLM_CRITIC_API_KEY"] = critic_key
+    if preset.get("critic_model"):
+        overrides["LLM_CRITIC_MODEL"] = str(preset["critic_model"])
+    return overrides
+
+
+def _preset_summary(preset: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": preset.get("id"),
+        "name": preset.get("name"),
+        "url": preset.get("url"),
+        "model": preset.get("model"),
+        "mode": preset.get("mode"),
+        "critic_model": preset.get("critic_model"),
+        "critic_url": preset.get("critic_url"),
+        "critic_mode": preset.get("critic_mode"),
+        "has_api_key": bool(preset.get("api_key")),
+        "has_critic_api_key": bool(preset.get("critic_api_key")),
+    }
+
+
 def _summarize(run_id: str, limit_items: int = 5) -> dict[str, Any]:
     results_path = RUNS_DIR / run_id / "results.json"
     data = json.loads(results_path.read_text(encoding="utf-8"))
@@ -89,17 +156,56 @@ def _summarize(run_id: str, limit_items: int = 5) -> dict[str, Any]:
 
 TOOLS: list[dict[str, Any]] = [
     {
+        "name": "list_presets",
+        "description": "List stored model presets (endpoint, model, critic model). API keys are masked.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "list_preset_templates",
+        "description": "List 1-click default templates (OpenRouter, Anthropic, Gemini, DeepSeek, Groq, Mistral, local servers).",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "apply_preset_template",
+        "description": "Create or update a stored preset from a 1-click template, optionally with an API key.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "template_id": {"type": "string"},
+                "name": {"type": "string"},
+                "api_key": {"type": "string"},
+                "is_default": {"type": "boolean"},
+            },
+            "required": ["template_id"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "list_missions",
         "description": "List available mission configurations and built-in datasets.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
+        "name": "list_models",
+        "description": "List models exposed by a preset, provider or custom endpoint.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "preset": {"type": "string", "description": "Preset name or id"},
+                "provider": {"type": "string", "description": "e.g. anthropic, openrouter, google, groq, ollama"},
+                "url": {"type": "string", "description": "OpenAI-compatible base URL"},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "run_mission",
-        "description": "Run a harness mission and return summary, items, traps and open questions.",
+        "description": "Run a harness mission with an optional stored preset and return summary, items, traps.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "mission": {"type": "string", "description": "Mission name or path, e.g. demo_expense_audit"},
+                "preset": {"type": "string", "description": "Stored preset name or id (endpoint/key/model/critic)"},
                 "limit": {"type": "integer", "minimum": 1, "description": "Max items per task"},
                 "model": {"type": "string", "description": "Optional model override"},
                 "critic_model": {"type": "string", "description": "Optional critic model override"},
@@ -111,11 +217,12 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "ask_data",
-        "description": "Ask an ad-hoc question against a local data folder (no mission file needed).",
+        "description": "Ask an ad-hoc question against a data folder (or chat) using an optional preset.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "question": {"type": "string"},
+                "preset": {"type": "string", "description": "Stored preset name or id"},
                 "data_dir": {"type": "string", "description": "Folder path or name inside data/"},
                 "limit": {"type": "integer", "minimum": 1},
                 "web_search": {"type": "boolean"},
@@ -142,6 +249,49 @@ TOOLS: list[dict[str, Any]] = [
 ]
 
 
+def _tool_list_presets(_args: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "presets": store.list_presets(),
+        "templates": store.list_preset_templates(),
+    }
+
+
+def _tool_list_preset_templates(_args: dict[str, Any]) -> dict[str, Any]:
+    return {"templates": store.list_preset_templates()}
+
+
+def _tool_apply_preset_template(args: dict[str, Any]) -> dict[str, Any]:
+    template_id = str(args.get("template_id") or "").strip()
+    overrides = {
+        k: args[k]
+        for k in ("name", "api_key", "is_default")
+        if k in args and args[k] is not None
+    }
+    return store.apply_preset_template(template_id, overrides=overrides)
+
+
+def _tool_list_models(args: dict[str, Any]) -> dict[str, Any]:
+    from server import _fetch_models  # local import keeps MCP startup light
+
+    preset = _find_preset(str(args.get("preset"))) if args.get("preset") else None
+    provider = str(args.get("provider") or "").strip().lower()
+    base_url = (
+        str(args.get("url") or "").strip()
+        or (preset.get("url") if preset else "")
+        or llm.PROVIDER_BASE_URLS.get(provider, "")
+    )
+    if not base_url:
+        base_url = llm.resolve_config("solve")["base_url"]
+    api_key = (
+        (preset.get("api_key") if preset else "")
+        or os.getenv("LLM_API_KEY")
+        or store.get_setting("LLM_API_KEY")
+        or ("local" if llm.is_local_endpoint(base_url) else "")
+    )
+    models = _fetch_models(base_url, str(api_key))
+    return {"base_url": base_url, "count": len(models), "models": models[:300]}
+
+
 def _tool_list_missions(_args: dict[str, Any]) -> dict[str, Any]:
     missions = []
     for path in sorted(MISSIONS_DIR.glob("*.yaml")):
@@ -152,23 +302,46 @@ def _tool_list_missions(_args: dict[str, Any]) -> dict[str, Any]:
     return {"missions": missions, "data_dirs": data_dirs}
 
 
+def _has_dataset(data_dir: Path) -> bool:
+    try:
+        if not data_dir.is_dir():
+            return False
+        return any(
+            p.suffix.lower() in {".csv", ".json", ".txt", ".md"}
+            for p in data_dir.iterdir()
+            if p.is_file()
+        )
+    except OSError:
+        return False
+
+
 def _tool_run_mission(args: dict[str, Any]) -> dict[str, Any]:
     mission_path = _resolve_mission(str(args.get("mission") or ""))
+    preset = _find_preset(str(args.get("preset"))) if args.get("preset") else None
     limit = args.get("limit")
-    run_id = harness_run.run(
-        mission_path=mission_path,
-        limit=int(limit) if limit else None,
-        model=str(args.get("model") or "") or None,
-        critic_model=str(args.get("critic_model") or "") or None,
-        web_search=bool(args["web_search"]) if "web_search" in args else None,
-    )
-    return _summarize(run_id)
+    model = str(args.get("model") or (preset.get("model") if preset else "") or "") or None
+    critic_model = str(
+        args.get("critic_model") or (preset.get("critic_model") if preset else "") or ""
+    ) or None
+    with llm.config_override(_preset_overrides(preset)):
+        run_id = harness_run.run(
+            mission_path=mission_path,
+            limit=int(limit) if limit else None,
+            model=model,
+            critic_model=critic_model,
+            web_search=bool(args["web_search"]) if "web_search" in args else None,
+        )
+    result = _summarize(run_id)
+    if preset:
+        result["preset"] = _preset_summary(preset)
+    return result
 
 
 def _tool_ask_data(args: dict[str, Any]) -> dict[str, Any]:
     question = str(args.get("question") or "").strip()
     if not question:
         raise ValueError("Missing 'question'.")
+    preset = _find_preset(str(args.get("preset"))) if args.get("preset") else None
     data_dir = str(args.get("data_dir") or "").strip()
     resolved = None
     if data_dir:
@@ -177,13 +350,22 @@ def _tool_ask_data(args: dict[str, Any]) -> dict[str, Any]:
             candidate = (REPO_ROOT / "data" / data_dir).resolve()
         resolved = str(candidate) if candidate.is_dir() else None
     limit = args.get("limit")
-    run_id = harness_run.run(
-        question=question,
-        data_dir=resolved,
-        limit=int(limit) if limit else None,
-        web_search=bool(args["web_search"]) if "web_search" in args else None,
-    )
-    return _summarize(run_id)
+    model = (str(preset.get("model") or "") or None) if preset else None
+    critic_model = (str(preset.get("critic_model") or "") or None) if preset else None
+    with llm.config_override(_preset_overrides(preset)):
+        run_id = harness_run.run(
+            question=question,
+            data_dir=resolved,
+            limit=int(limit) if limit else None,
+            model=model,
+            critic_model=critic_model,
+            web_search=bool(args["web_search"]) if "web_search" in args else None,
+        )
+    result = _summarize(run_id)
+    result["mode"] = "dataset" if resolved and _has_dataset(Path(resolved)) else "chat"
+    if preset:
+        result["preset"] = _preset_summary(preset)
+    return result
 
 
 def _tool_list_runs(_args: dict[str, Any]) -> dict[str, Any]:
@@ -204,7 +386,11 @@ def _tool_get_run(args: dict[str, Any]) -> dict[str, Any]:
 
 
 TOOL_HANDLERS = {
+    "list_presets": _tool_list_presets,
+    "list_preset_templates": _tool_list_preset_templates,
+    "apply_preset_template": _tool_apply_preset_template,
     "list_missions": _tool_list_missions,
+    "list_models": _tool_list_models,
     "run_mission": _tool_run_mission,
     "ask_data": _tool_ask_data,
     "list_runs": _tool_list_runs,
@@ -232,6 +418,10 @@ def _handle_call(msg_id: Any, params: dict[str, Any]) -> None:
 
 
 def main() -> None:
+    # MCP stdio is UTF-8; Windows otherwise defaults to cp1252 for pipes.
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     _log("beeyondminds MCP server ready (stdio)")
     for line in sys.stdin:
         line = line.strip()

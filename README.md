@@ -1041,9 +1041,12 @@ Never commit the `.env` file.
 
 | Provider | `.env` config | Notes |
 |---|---|---|
-| **OpenRouter** *(1 key for all models)* | `LLM_PROVIDER=openrouter`, `LLM_API_KEY=...`, `LLM_MODEL=google/gemini-2.5-flash-lite` | Access Gemini, Claude, GPT, DeepSeek, Qwen, Llama via one endpoint |
-| **DeepSeek / OpenAI / Z.AI / OpenCode** | `LLM_PROVIDER=deepseek` *(or `openai`, `zai`, `opencode`)* + `LLM_API_KEY` + `LLM_MODEL` | Built-in base URLs |
-| **Custom OpenAI-compatible API** | `LLM_BASE_URL=https://.../v1` + `LLM_API_KEY` + `LLM_MODEL` | Works with Azure, Groq, Together, Mistral, etc. |
+| **OpenRouter** *(1 key for all models)* | `LLM_PROVIDER=openrouter`, `LLM_API_KEY=...`, `LLM_MODEL=google/gemini-2.5-flash-lite` | Gemini, Claude, GPT, DeepSeek, Qwen, Llama via one endpoint |
+| **Anthropic Claude** | `LLM_PROVIDER=anthropic`, `LLM_API_KEY=sk-ant-...`, `LLM_MODEL=claude-sonnet-5` | Uses Anthropic's OpenAI-compatible `/v1` layer (JSON mode auto-falls back to plain JSON) |
+| **Google Gemini** | `LLM_PROVIDER=google`, `LLM_API_KEY=...`, `LLM_MODEL=gemini-2.5-flash` | OpenAI-compatible `/v1beta/openai` endpoint |
+| **OpenAI / DeepSeek / Groq / Mistral** | `LLM_PROVIDER=openai` *(or `deepseek`, `groq`, `mistral`)* + key + model | Built-in base URLs |
+| **xAI / Together / Perplexity / Fireworks / Moonshot / Z.AI / OpenCode** | `LLM_PROVIDER=xai` *(or `together`, `perplexity`, `fireworks`, `moonshot`, `zai`, `opencode`)* + key + model | Built-in base URLs |
+| **Custom OpenAI-compatible API** | `LLM_BASE_URL=https://.../v1` + key + model | Azure, corporate gateways, etc. For the web UI also add the host to `HARNESS_ALLOWED_HOSTS` |
 
 #### 3. Independent 2-Model Setup (SOLVE ≠ CRITIC)
 
@@ -1127,9 +1130,22 @@ The harness ships with three levels of VS Code support:
    `Harness: Server starten`, `Harness: Demo-Run (Spesen)`, `Harness: Benchmark (offline)`.
    The UI is then available at `http://127.0.0.1:8765/` (open via *Simple Browser*).
 2. **MCP server** (`harness/mcp_server.py`, configured in `.vscode/mcp.json`):
-   exposes `list_missions`, `run_mission`, `ask_data`, `list_runs`, `get_run` as tools to
-   VS Code Copilot Agent Mode / Cursor / Claude. Uses only stdio and the local repo — no
-   network service, no extra dependencies.
+   exposes `list_presets`, `list_preset_templates`, `apply_preset_template`,
+   `list_missions`, `list_models`, `run_mission`, `ask_data`, `list_runs`, `get_run`
+   as tools to VS Code Copilot Agent Mode / Cursor / Claude. Uses only stdio and the
+   local repo — no network service, no extra dependencies.
+
+   **Using your presets in VS Code:** open the Chat view → *Configure Tools* (tools icon)
+   → enable **beeyondminds-harness**. Then ask, e.g.:
+   *“Run demo_expense_audit with preset `Local + Cloud Critic`, limit 3.”*
+   The agent calls `list_presets` / `run_mission` with the preset name, and the server
+   applies that preset's endpoint, key, model and critic model internally — keys never
+   appear in the chat. Note: VS Code's own model dropdown still selects the Copilot
+   model; the harness preset is selected through the tool.
+
+   `.vscode/mcp.json` points at `.venv/Scripts/python.exe` (Windows). On macOS/Linux
+   change it to `${workspaceFolder}/.venv/bin/python`.
+
 3. **Full sidebar extension** (optional): a thin TypeScript webview around the same HTTP API.
 
 ---
