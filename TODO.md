@@ -22,7 +22,8 @@ Milestone = what must work before the next phase starts.
 - [x] `server.py` + `frontend/js/app.js`: hardened local server (`frontend/`-only root, endpoint/path allowlists, `/api/health`, `/api/runs`, `/api/runs/<id>`, `/api/run`, `/api/chat`) + live chat connection
 - [x] merge `backend` + `frontend` → `main`
 
-**Phase 4/5 – final demo runs (offen für Team / letzte Runde)**
+**Phase 5 – backend store & final demo runs**
+- [ ] `sqlite3`-Store (`runs/config.db`, keine neue Dependency) für Model-Presets & Keys + `/api/presets` (GET/POST/DELETE; Keys nur maskiert zum Frontend)
 - [ ] volle Demo-Runs fahren & beste `results.json` nach `runs/examples/` kopieren (`demo_expense_audit` komplett + Run 2 mit `wiki/decisions.jsonl`, `uc1_sales_kpis` mit echtem `compute()`, `uc2_service_reports` Sample)
 - [ ] 1× lokaler Smoke-Test mit `llama-server` (z. B. 4B-Modell, `LLM_PROVIDER=local`)
 
@@ -48,6 +49,8 @@ Milestone = what must work before the next phase starts.
 - [ ] **Must-have Results-Viewer** (API steht bereit: `GET /api/runs` & `GET /api/runs/<run_id>`):
   - [ ] Run-Auswahl + Summary (`verified` / `uncertain` / `escalated`, `traps_found`, Tokens, Kosten)
   - [ ] Item-Liste + Detail (Antwort, Konfidenz, Methode, Quellen, Pro/Contra, offene Punkte)
+- [ ] Info-Hinweis im Settings-Modal bei lokalem Preset: „Lokale Modelle können leistungs-/intelligenzseitig begrenzt sein“ (nur Hinweis, kein Hardblock)
+- [ ] (sobald Backend-Store steht) Presets auf `GET/POST/DELETE /api/presets` umstellen – Keys nicht mehr im Browser (IndexedDB) persistieren
 
 ## Julia – Frontend (`frontend/`) – tasks assigned by Fabi
 - [ ] **Traps-View** (gruppiert nach `type` mit `where` & `handling` aus `GET /api/runs/<run_id>`)
