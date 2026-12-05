@@ -53,9 +53,9 @@ Milestone = what must work before the next phase starts.
 - [ ] (sobald Backend-Store steht) Presets auf `GET/POST/DELETE /api/presets` umstellen – Keys nicht mehr im Browser (IndexedDB) persistieren
 
 ## Julia – Frontend (`frontend/`) – tasks assigned by Fabi
-- [ ] **Traps-View** (gruppiert nach `type` mit `where` & `handling` aus `GET /api/runs/<run_id>`)
-- [ ] **Decisions-View** (`open_questions` & `conflicts` mit Empfehlung)
-- [ ] Generischer Renderer für `details`
+- [x] **Traps-View** (gruppiert nach `type` mit `where` & `handling` aus `GET /api/runs/<run_id>`)
+- [x] **Decisions-View** (`open_questions` & `conflicts` mit Empfehlung)
+- [x] Generischer Renderer für `details`
 
 ---
 

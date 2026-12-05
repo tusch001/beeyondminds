@@ -37,6 +37,7 @@ import {
   uploadWorkspaceFiles,
   upsertWorkspace,
 } from './workspaces.js';
+import { initResultsView } from './results-controller.js';
 
 // DOM references
 const dom = {
@@ -50,6 +51,10 @@ const dom = {
   btnCollapseLeft: document.getElementById('btn-collapse-left'),
   btnCollapseRight: document.getElementById('btn-collapse-right'),
   btnExportChat: document.getElementById('btn-export-chat'),
+  btnViewChat: document.getElementById('btn-view-chat'),
+  btnViewResults: document.getElementById('btn-view-results'),
+  chatView: document.getElementById('chat-view'),
+  resultsViewEl: document.getElementById('results-view'),
   btnOpenFolder: document.getElementById('btn-open-folder'),
   hiddenFolderInput: document.getElementById('hidden-folder-input'),
   folderContent: document.getElementById('folder-content'),
@@ -81,6 +86,22 @@ const dom = {
 
 const perkModal = new bootstrap.Modal(dom.perkModalEl);
 let selectedFileCategory = null;
+let resultsView = null;
+
+function switchView(viewName) {
+  const isResults = viewName === 'results';
+
+  dom.chatView.classList.toggle('d-none', isResults);
+  dom.resultsViewEl.classList.toggle('d-none', !isResults);
+  dom.btnViewChat.classList.toggle('active', !isResults);
+  dom.btnViewResults.classList.toggle('active', isResults);
+  dom.btnViewChat.setAttribute('aria-selected', String(!isResults));
+  dom.btnViewResults.setAttribute('aria-selected', String(isResults));
+
+  if (isResults && resultsView) {
+    resultsView.show();
+  }
+}
 
 function formatNow() {
   return new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -93,7 +114,7 @@ function autoResizeTextarea() {
 
 async function syncActiveWorkspace() {
   const session = getActiveSession();
-  if (!session) {
+  if (!session || session.id === 'session-welcome') {
     setWorkspaceFiles([]);
     return;
   }
@@ -514,6 +535,10 @@ function exportActiveSessionAsMarkdown() {
 
 function bindEvents() {
   dom.btnExportChat.addEventListener('click', exportActiveSessionAsMarkdown);
+
+  dom.btnViewChat.addEventListener('click', () => switchView('chat'));
+  dom.btnViewResults.addEventListener('click', () => switchView('results'));
+
   dom.btnNewSession.addEventListener('click', () => {
     const session = createSession('Neue Sitzung');
     const activePerk = getActivePerk();
@@ -606,6 +631,8 @@ async function init() {
 
   subscribe(renderAll);
   bindEvents();
+
+  resultsView = initResultsView();
 
   try {
     const perks = await getAllPerks();

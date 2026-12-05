@@ -104,7 +104,33 @@
           >
             <i class="bi bi-layout-sidebar"></i>
           </button>
-          <h1 id="current-session-title" class="h6 mb-0 text-truncate fw-semibold">
+
+          <div class="view-switch d-flex align-items-center gap-1" role="tablist" aria-label="Ansicht wählen">
+            <button
+              id="btn-view-chat"
+              class="view-switch-btn active"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              data-view="chat"
+            >
+              <i class="bi bi-chat-square-text"></i>
+              <span class="d-none d-md-inline">Chat</span>
+            </button>
+            <button
+              id="btn-view-results"
+              class="view-switch-btn"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              data-view="results"
+            >
+              <i class="bi bi-clipboard-data"></i>
+              <span class="d-none d-md-inline">Ergebnisse</span>
+            </button>
+          </div>
+
+          <h1 id="current-session-title" class="h6 mb-0 text-truncate fw-semibold ms-1">
             Neue Sitzung
           </h1>
         </div>
@@ -134,67 +160,121 @@
       </header>
 
       <!-- Chat-Verlauf (UL mit dynamischen LI-Elementen) -->
-      <section id="chat-scroll-container" class="chat-container flex-grow-1 overflow-y-auto px-3 py-4">
-        <div class="chat-inner mx-auto">
-          <div id="chat-empty-state" class="empty-state text-center py-5 d-none">
-            <div class="empty-icon mb-3">
-              <i class="bi bi-chat-square-text"></i>
+      <section id="chat-view" class="view-container flex-grow-1 d-flex flex-column min-h-0">
+        <section id="chat-scroll-container" class="chat-container flex-grow-1 overflow-y-auto px-3 py-4">
+          <div class="chat-inner mx-auto">
+            <div id="chat-empty-state" class="empty-state text-center py-5 d-none">
+              <div class="empty-icon mb-3">
+                <i class="bi bi-chat-square-text"></i>
+              </div>
+              <h2 class="h5 fw-semibold mb-2">Wie kann ich heute helfen?</h2>
+              <p class="text-secondary small mb-0">
+                Starte eine Unterhaltung, füge Dateien hinzu oder wähle rechts ein Perk/Preset aus.
+              </p>
             </div>
-            <h2 class="h5 fw-semibold mb-2">Wie kann ich heute helfen?</h2>
-            <p class="text-secondary small mb-0">
-              Starte eine Unterhaltung, füge Dateien hinzu oder wähle rechts ein Perk/Preset aus.
-            </p>
-          </div>
 
-          <ul id="chat-list" class="chat-list list-unstyled mb-0 d-flex flex-column gap-4"></ul>
-        </div>
+            <ul id="chat-list" class="chat-list list-unstyled mb-0 d-flex flex-column gap-4"></ul>
+          </div>
+        </section>
+
+        <!-- Eingabebereich unten -->
+        <footer class="composer-wrapper px-3 pb-3 pt-2">
+          <div class="composer-inner mx-auto">
+            <!-- Datei-Dropdown über dem Eingabefeld -->
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+              <div class="dropdown">
+                <button
+                  id="btn-file-type-dropdown"
+                  class="btn btn-sm btn-composer-tool dropdown-toggle d-flex align-items-center gap-2"
+                  type="button"
+                  data-bs-toggle="dropdown"
+                  aria-expanded="false"
+                >
+                  <i class="bi bi-paperclip"></i>
+                  <span>Datei hinzufügen</span>
+                </button>
+                <ul id="file-type-menu" class="dropdown-menu shadow-lg"></ul>
+              </div>
+
+              <input id="hidden-file-input" type="file" class="d-none" multiple />
+
+              <!-- Ausgewählte Anhänge -->
+              <div id="pending-attachments" class="d-flex flex-wrap gap-1 flex-grow-1"></div>
+            </div>
+
+            <!-- Chat-Eingabeformular -->
+            <form id="chat-form" class="composer-box d-flex align-items-end gap-2 p-2">
+              <textarea
+                id="chat-input"
+                class="form-control composer-textarea border-0 shadow-none bg-transparent"
+                rows="1"
+                placeholder="Nachricht senden … (Enter zum Senden, Shift+Enter für Zeilenumbruch)"
+                aria-label="Nachricht eingeben"
+              ></textarea>
+              <button
+                id="btn-send"
+                class="btn btn-send d-flex align-items-center justify-content-center flex-shrink-0"
+                type="submit"
+                title="Senden"
+              >
+                <i class="bi bi-arrow-up"></i>
+              </button>
+            </form>
+          </div>
+        </footer>
       </section>
 
-      <!-- Eingabebereich unten -->
-      <footer class="composer-wrapper px-3 pb-3 pt-2">
-        <div class="composer-inner mx-auto">
-          <!-- Datei-Dropdown über dem Eingabefeld -->
-          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-            <div class="dropdown">
+      <!-- Ergebnisse-Ansicht: Runs, Summary, Items, Traps, Decisions -->
+      <section id="results-view" class="view-container results-container flex-grow-1 overflow-y-auto px-3 py-3 d-none">
+        <div class="results-inner mx-auto">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
+              <label for="run-select" class="small text-muted-token flex-shrink-0">Run</label>
+              <select id="run-select" class="form-select form-select-sm run-select">
+                <option value="">Keine Runs gefunden</option>
+              </select>
               <button
-                id="btn-file-type-dropdown"
-                class="btn btn-sm btn-composer-tool dropdown-toggle d-flex align-items-center gap-2"
+                id="btn-refresh-runs"
+                class="btn btn-sm btn-surface flex-shrink-0"
                 type="button"
-                data-bs-toggle="dropdown"
-                aria-expanded="false"
+                title="Runs neu laden"
               >
-                <i class="bi bi-paperclip"></i>
-                <span>Datei hinzufügen</span>
+                <i class="bi bi-arrow-clockwise"></i>
               </button>
-              <ul id="file-type-menu" class="dropdown-menu shadow-lg"></ul>
             </div>
-
-            <input id="hidden-file-input" type="file" class="d-none" multiple />
-
-            <!-- Ausgewählte Anhänge -->
-            <div id="pending-attachments" class="d-flex flex-wrap gap-1 flex-grow-1"></div>
+            <div id="results-meta" class="small text-muted-token text-truncate"></div>
           </div>
 
-          <!-- Chat-Eingabeformular -->
-          <form id="chat-form" class="composer-box d-flex align-items-end gap-2 p-2">
-            <textarea
-              id="chat-input"
-              class="form-control composer-textarea border-0 shadow-none bg-transparent"
-              rows="1"
-              placeholder="Nachricht senden … (Enter zum Senden, Shift+Enter für Zeilenumbruch)"
-              aria-label="Nachricht eingeben"
-            ></textarea>
-            <button
-              id="btn-send"
-              class="btn btn-send d-flex align-items-center justify-content-center flex-shrink-0"
-              type="submit"
-              title="Senden"
-            >
-              <i class="bi bi-arrow-up"></i>
-            </button>
-          </form>
+          <div id="results-alert"></div>
+
+          <div id="results-summary" class="mb-3"></div>
+
+          <ul id="results-tabs" class="nav nav-pills results-tabs mb-3" role="tablist">
+            <li class="nav-item" role="presentation">
+              <button id="tab-items" class="nav-link active" type="button" data-tab="items" role="tab">
+                <i class="bi bi-list-check me-1"></i>Items
+                <span id="badge-items" class="badge badge-surface ms-1">0</span>
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button id="tab-traps" class="nav-link" type="button" data-tab="traps" role="tab">
+                <i class="bi bi-exclamation-triangle me-1"></i>Traps
+                <span id="badge-traps" class="badge badge-surface ms-1">0</span>
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button id="tab-decisions" class="nav-link" type="button" data-tab="decisions" role="tab">
+                <i class="bi bi-signpost-split me-1"></i>Entscheidungen
+                <span id="badge-decisions" class="badge badge-surface ms-1">0</span>
+              </button>
+            </li>
+          </ul>
+
+          <div id="results-panel-items" class="results-panel"></div>
+          <div id="results-panel-traps" class="results-panel d-none"></div>
+          <div id="results-panel-decisions" class="results-panel d-none"></div>
         </div>
-      </footer>
+      </section>
     </main>
 
     <!-- Rechte Sidebar (ausklappbar): Perks / Presets -->
@@ -263,6 +343,14 @@
             <p class="small text-muted-token mb-0">
               Hier können künftig globale Optionen wie Sprache, Standardmodell, Theme oder Export-Einstellungen konfiguriert werden.
             </p>
+          </div>
+
+          <div class="settings-hint mt-3 d-flex align-items-start gap-2">
+            <i class="bi bi-info-circle text-accent flex-shrink-0 mt-1"></i>
+            <span class="small text-muted-token">
+              Hinweis: Lokale Modelle können leistungs- und intelligenzseitig begrenzt sein.
+              Für anspruchsvolle Aufgaben ggf. ein externes Modell wählen.
+            </span>
           </div>
         </div>
 
