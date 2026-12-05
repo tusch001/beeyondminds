@@ -942,9 +942,9 @@ def _helper_num(s: Any) -> Any:
 
 def _helper_dt(s: Any) -> Any:
     try:
-        return pd.to_datetime(s, errors="coerce", format="mixed")
+        return pd.to_datetime(s, errors="coerce", format="mixed", dayfirst=True)
     except (TypeError, ValueError):
-        return pd.to_datetime(s, errors="coerce")
+        return pd.to_datetime(s, errors="coerce", dayfirst=True)
 
 
 def compute(
