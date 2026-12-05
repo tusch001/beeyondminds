@@ -868,7 +868,7 @@ The current interface includes:
 
 - Web search configuration (provider, Brave/Tavily keys, SearXNG URL) via `/api/settings`
 - Hint that local models may be limited in capability
-- Optional login/register (`/api/auth/*`), only enforced when the backend enables `HARNESS_REQUIRE_AUTH=1`
+- Optional login/register (`/api/auth/*`) is **disabled by default** and only enforced when the backend enables `HARNESS_REQUIRE_AUTH=1`; there is no login gate in the default UI
 
 The same interface should support different business domains without frontend code changes.
 
@@ -1369,7 +1369,7 @@ Example for DeepSeek:
 MCP reads presets from the local SQLite store (`runs/config.db`), not from VS Code's
 model settings. Either:
 
-- start the web UI (`python3 harness/server.py`), log in and save a preset, **or**
+- start the web UI (`python3 harness/server.py`) and save a preset, **or**
 - ask the agent to call `apply_preset_template` (e.g. `deepseek`), **or**
 - set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` in `.env`.
 
@@ -1385,8 +1385,9 @@ cd /path/to/beeyondminds
 python3 harness/server.py
 ```
 Open `http://127.0.0.1:8765/` (or `Ctrl+Shift+P → Simple Browser: Show`).
-On first start the login page appears: create the first account (password ≥ 12 chars).
-Sessions are invalidated on server restart by default.
+**No login is required by default** — the UI opens directly. Optional local accounts
+(`/api/auth/*`) only become active when the backend is started with
+`HARNESS_REQUIRE_AUTH=1`; the account dialog lives behind the “Anmelden” button.
 
 #### Step 7 — Use the harness in Agent Mode
 
@@ -1413,7 +1414,7 @@ A normal chat answer does **not** run the harness. The agent must call the
 | Tool not used | Use Agent Mode and explicitly ask to call the harness tool |
 | Old web UI | Hard refresh (`Ctrl+F5`); the server sends `Cache-Control: no-store` |
 | Port busy | Server auto-increments; read the terminal output |
-| `process() takes no keyword arguments` | Update to the login branch (`ab10909+`) and restart the server (DeepSeek Brotli fix) |
+| `process() takes no keyword arguments` | DeepSeek/Brotli decoding issue: ensure `harness/llm.py` sets `Accept-Encoding: identity` for the OpenAI client and restart the server |
 
 #### Security notes
 
@@ -1440,7 +1441,7 @@ Views:
 - **Chat** – start runs, choose workspace/preset, see live progress and markdown answers, attach files, export the chat as Markdown
 - **Ergebnisse** – run picker, summary, items (answer, sources as links, pro/contra, critic, verify), traps, decisions
 - **Presets** – create/edit presets (provider, model, critic target, API key) stored via `/api/presets`
-- **Einstellungen** – web search provider and keys; account modal for the optional auth mode
+- **Einstellungen** – web search provider and keys; account modal for the optional auth mode (disabled by default)
 - API: `GET /api/runs`, `GET /api/runs/<run_id>`, `POST /api/verify`, `GET /api/workspaces`, `GET/POST /api/presets`, `GET/POST /api/settings`, `GET /api/health`
 - See [`frontend/README.md`](frontend/README.md) for the module map, persistence and shortcuts.
 
