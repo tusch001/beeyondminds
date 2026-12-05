@@ -114,9 +114,10 @@ export function renderDetails(details) {
 /* ==========================================================================
    Summary
    ========================================================================== */
-function buildSummaryCard({ label, value, icon, variant }) {
+function buildSummaryCard({ label, value, icon, variant, title }) {
   const card = document.createElement('div');
   card.className = `summary-card ${variant || ''}`;
+  if (title) card.title = title;
   card.innerHTML = `
     <div class="summary-icon"><i class="bi ${escapeHtml(icon)}"></i></div>
     <div class="summary-value">${escapeHtml(String(value))}</div>
@@ -127,6 +128,7 @@ function buildSummaryCard({ label, value, icon, variant }) {
 
 export function renderSummary(containerEl, summary = {}) {
   containerEl.innerHTML = '';
+  const estimated = summary.cost_estimated === true;
   const cards = [
     { label: 'Items', value: formatNumber(summary.items), icon: 'bi-list-check', variant: '' },
     { label: 'Verified', value: formatNumber(summary.verified), icon: 'bi-check2-circle', variant: 'summary-verified' },
@@ -134,7 +136,15 @@ export function renderSummary(containerEl, summary = {}) {
     { label: 'Escalated', value: formatNumber(summary.escalated), icon: 'bi-exclamation-octagon', variant: 'summary-escalated' },
     { label: 'Traps', value: formatNumber(summary.traps_found), icon: 'bi-exclamation-triangle', variant: 'summary-traps' },
     { label: 'Tokens', value: formatNumber(summary.tokens), icon: 'bi-cpu', variant: '' },
-    { label: 'Kosten (USD)', value: `$${Number(summary.cost_usd || 0).toFixed(4)}`, icon: 'bi-currency-dollar', variant: '' },
+    {
+      label: estimated ? 'Kosten (USD, geschätzt)' : 'Kosten (USD)',
+      value: `$${Number(summary.cost_usd || 0).toFixed(4)}`,
+      icon: 'bi-currency-dollar',
+      variant: '',
+      title: estimated
+        ? 'Geschätzt aus Token-Preisen (der Anbieter liefert keinen echten Kostenwert). Peak-Preise können abweichen.'
+        : 'Vom Anbieter gemeldete Kosten.',
+    },
   ];
 
   for (const card of cards) {

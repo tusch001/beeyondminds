@@ -1096,12 +1096,27 @@ Keys and presets can also be managed via the backend SQLite store (`runs/config.
 
 **Cost tracking:** OpenRouter returns real costs. DeepSeek/Direct APIs often return tokens only; set
 `LLM_INPUT_PRICE_PER_M` and `LLM_OUTPUT_PRICE_PER_M` (USD per 1M tokens) to get an estimated
-`cost_usd` in `usage.jsonl` and `results.json`. Example DeepSeek Flash (off-peak): `0.15` / `0.60`.
-Peak hours can be billed higher.
+`cost_usd` in `usage.jsonl` and `results.json`.
+
+> **Wichtig – geschätzte Werte:** Bei Providern ohne `cost`-Feld (z. B. DeepSeek) sind `cost_usd`
+> und die UI-Kosten **Schätzungen** aus Token-Preisen, keine Abrechnungswerte. Sie werden in
+> `usage.jsonl` mit `"cost_estimated": true` markiert; im Results-Viewer steht dann
+> **„Kosten (USD, geschätzt)“**. Peak-Preise, Cache-Rabatte und Modellwechsel können abweichen.
+> Beispiel DeepSeek Flash (Off-Peak): `0.15` / `0.60`.
 
 **Re-verification:** in the Results view, open an item and click **Antwort erneut prüfen**. The
 existing answer is sent back to the CRITIC model as an independent verification; the verdict is
 written to `runs/<run_id>/verifications.json` and shown in the UI.
+
+#### 4b. Presets and Running Jobs
+
+- A preset is read **when a run starts**. Changing the preset in the sidebar affects the **next
+  message/run**, not a run that is already in progress.
+- For step-specific mixing, use the preset fields **Modell** and **Critic-Modell** (optionally a
+  separate Critic URL/key). That is the supported way to use a different model for CRITIC while
+  SOLVE stays on another provider.
+- Within one run the model/endpoint stays fixed so that results, costs and provenance remain
+  consistent. To change models mid-conversation, send the next message after switching the preset.
 
 #### 5. Web Search (opt-in, multi-provider)
 
@@ -1174,8 +1189,8 @@ The harness ships with three levels of VS Code support:
    The UI is then available at `http://127.0.0.1:8765/` (open via *Simple Browser*).
 2. **MCP server** (`harness/mcp_server.py`, configured in `.vscode/mcp.json`):
    exposes `list_presets`, `list_preset_templates`, `apply_preset_template`,
-   `list_missions`, `list_models`, `run_mission`, `ask_data`, `list_runs`, `get_run`
-   as tools to VS Code Copilot Agent Mode / Cursor / Claude. Uses only stdio and the
+   `list_missions`, `list_models`, `run_mission`, `ask_data`, `list_runs`, `get_run`,
+   `verify_run` as tools to VS Code Copilot Agent Mode / Cursor / Claude. Uses only stdio and the
    local repo — no network service, no extra dependencies.
 
    **Using your presets in VS Code:** open the Chat view → *Configure Tools* (tools icon)

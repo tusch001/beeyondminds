@@ -65,7 +65,7 @@ Eine Zeile in der Datei `.env` umstellen: Cloud-Modell (OpenRouter) oder lokales
 Entscheidungen (z. B. "Für Umsatz gilt Definition K05") werden im `wiki/` gespeichert und beim nächsten Lauf automatisch angewendet. Das Wissen geht also nicht zwischen Sitzungen, Personen und Aufgaben verloren.
 
 ## Kosten im Griff
-Jeder KI-Aufruf wird protokolliert (`usage.jsonl`): Tokens, Kosten, Dauer, Schritt. Man sieht genau, was ein Lauf gekostet hat.
+Jeder KI-Aufruf wird protokolliert (`usage.jsonl`): Tokens, Kosten, Dauer, Schritt. Man sieht genau, was ein Lauf gekostet hat. Bei OpenRouter sind das echte Abrechnungswerte; bei Anbietern ohne Kostenfeld (z. B. DeepSeek) wird der Wert aus Token-Preisen **geschätzt** und als `cost_estimated` markiert.
 
 ---
 

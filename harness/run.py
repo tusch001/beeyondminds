@@ -769,12 +769,13 @@ def _merge_item(
     return merged
 
 
-def _summarize_usage(run_dir: Path) -> tuple[int, float]:
+def _summarize_usage(run_dir: Path) -> tuple[int, float, bool]:
     usage_path = run_dir / "usage.jsonl"
     if not usage_path.exists():
-        return 0, 0.0
+        return 0, 0.0, False
     total_tokens = 0
     total_cost = 0.0
+    estimated = False
     for line in usage_path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
@@ -782,9 +783,11 @@ def _summarize_usage(run_dir: Path) -> tuple[int, float]:
             row = json.loads(line)
             total_tokens += int(row.get("prompt_tokens", 0)) + int(row.get("completion_tokens", 0))
             total_cost += float(row.get("cost_usd", 0.0))
+            if row.get("cost_estimated"):
+                estimated = True
         except Exception:
             continue
-    return total_tokens, round(total_cost, 6)
+    return total_tokens, round(total_cost, 6), estimated
 
 
 def _merge_traps(checks: list[dict[str, Any]], explore: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1286,7 +1289,7 @@ def run(
     merged_items.sort(key=lambda x: -STATUS_ORDER.get(x["status"], 1))
 
     traps = _merge_traps(checks + neutralized_traps, explore)
-    total_tokens, total_cost = _summarize_usage(run_dir)
+    total_tokens, total_cost, cost_estimated = _summarize_usage(run_dir)
 
     open_questions = [
         {"question": str(q.get("question", "")), "recommendation": str(q.get("recommendation", ""))}
@@ -1323,6 +1326,7 @@ def run(
             "traps_found": len(traps),
             "tokens": total_tokens,
             "cost_usd": total_cost,
+            "cost_estimated": cost_estimated,
         },
         "traps": traps,
         "items": merged_items,

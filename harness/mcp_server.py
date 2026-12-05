@@ -246,6 +246,21 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "verify_run",
+        "description": "Re-verify an existing answer with the CRITIC model and return a second verdict.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "run_id": {"type": "string"},
+                "item_id": {"type": "string"},
+                "preset": {"type": "string", "description": "Optional stored preset for the critic endpoint/model"},
+                "model": {"type": "string"},
+            },
+            "required": ["run_id"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -385,6 +400,22 @@ def _tool_get_run(args: dict[str, Any]) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _tool_verify_run(args: dict[str, Any]) -> dict[str, Any]:
+    from server import _verify_run  # local import keeps MCP startup light
+
+    payload: dict[str, Any] = {
+        "run_id": str(args.get("run_id") or "").strip(),
+        "item_id": str(args.get("item_id") or "").strip(),
+    }
+    if args.get("preset"):
+        preset = _find_preset(str(args["preset"]))
+        payload["preset_id"] = preset["id"]
+        payload["model"] = args.get("model") or preset.get("critic_model") or preset.get("model")
+    elif args.get("model"):
+        payload["model"] = args["model"]
+    return _verify_run(payload)
+
+
 TOOL_HANDLERS = {
     "list_presets": _tool_list_presets,
     "list_preset_templates": _tool_list_preset_templates,
@@ -395,6 +426,7 @@ TOOL_HANDLERS = {
     "ask_data": _tool_ask_data,
     "list_runs": _tool_list_runs,
     "get_run": _tool_get_run,
+    "verify_run": _tool_verify_run,
 }
 
 

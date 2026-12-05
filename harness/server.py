@@ -289,10 +289,11 @@ def _verify_run(payload: dict[str, Any]) -> dict[str, Any]:
 
     # Verification calls also consume tokens; keep the run cost/summary accurate.
     try:
-        tokens, cost = harness_run._summarize_usage(run_dir)
+        tokens, cost, estimated = harness_run._summarize_usage(run_dir)
         results.setdefault("summary", {})
         results["summary"]["tokens"] = tokens
         results["summary"]["cost_usd"] = cost
+        results["summary"]["cost_estimated"] = estimated
         (run_dir / "results.json").write_text(
             json.dumps(results, indent=2, ensure_ascii=False, default=str), encoding="utf-8"
         )

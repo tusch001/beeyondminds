@@ -9,7 +9,8 @@
     "escalated": 2,
     "traps_found": 12,
     "tokens": 25988,
-    "cost_usd": 0.0078834
+    "cost_usd": 0.007883,
+    "cost_estimated": true
   },
   "traps": [
     {
