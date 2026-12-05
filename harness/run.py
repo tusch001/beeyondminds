@@ -659,9 +659,13 @@ def _merge_item(
         else []
     )
 
-    better_answer = str(critic.get("better_answer") or "").strip() if critic else ""
+    raw_better = critic.get("better_answer") if critic else None
+    if isinstance(raw_better, dict):
+        better_answer = str(raw_better.get("answer") or "").strip()
+    else:
+        better_answer = str(raw_better or "").strip()
     critic_extra: list[str] = []
-    if better_answer and better_answer.lower() not in {"null", "none"}:
+    if better_answer and better_answer.lower() not in {"null", "none"} and better_answer != str(solve.get("answer", "")).strip():
         critic_extra.append(f"Critic suggested alternative: {better_answer}")
 
     pro = _dedup_str(_as_list_of_str(solve.get("pro")) + _as_list_of_str(critic.get("pro") if critic else []))
