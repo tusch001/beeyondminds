@@ -59,7 +59,7 @@ Eine ungeschützte KI würde danach **alle** Berichte falsch einstufen. Bei uns 
   3. **URL-Grounding (Layer 3):** Zitierte `web#`-URLs werden deterministisch gegen die tatsächlich zurückgelieferten Suchergebnisse geprüft – erfundene URLs werden sofort geflaggt.
 
 ## Live-UI & lokaler Server (`http://127.0.0.1:8765/`)
-Über `python harness/server.py` startet ein gehärteter lokaler Server (liefert nur `frontend/` aus, Endpoint-/Pfad-Allowlists) mit Chat, Workspaces, Presets und Results-Viewer (`/api/chat`, `/api/run`, `/api/runs`, `/api/workspaces`). So kann die Jury live Fragen an die Daten stellen und Ergebnisse direkt im Browser prüfen.
+Über `python harness/server.py` startet ein gehärteter lokaler Server (liefert nur `frontend/` aus, Endpoint-/Pfad-Allowlists) mit Chat, Workspaces, Presets, Einstellungen und Results-Viewer (`/api/chat`, `/api/run`, `/api/runs`, `/api/workspaces`, `/api/presets`, `/api/settings`, `/api/verify`, optional `/api/auth/*`). So kann die Jury live Fragen an die Daten stellen und Ergebnisse direkt im Browser prüfen.
 
 ## Lokal oder Cloud
 Eine Zeile in der Datei `.env` umstellen: Cloud-Modell (OpenRouter / DeepSeek / OpenAI) oder lokales Modell (`llama.cpp` / Ollama / LM Studio). **Sensible Daten können komplett im Firmennetz bleiben.** Deshalb sind unsere Prompts kurz und einfach gehalten, damit auch kleine lokale Modelle sie verstehen.

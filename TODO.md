@@ -56,9 +56,9 @@ Milestone = what must work before the next phase starts.
 - [x] **Must-have Results-Viewer** (API: `GET /api/runs` & `GET /api/runs/<run_id>`):
   - [x] Run-Auswahl + Summary (`verified` / `uncertain` / `escalated`, `traps_found`, Tokens, Kosten)
   - [x] Item-Liste + Detail (Antwort, Konfidenz, Methode, Quellen, Pro/Contra, offene Punkte)
-- [ ] Info-Hinweis im Settings-Modal bei lokalem Preset: „Lokale Modelle können leistungs-/intelligenzseitig begrenzt sein“ (nur Hinweis, kein Hardblock)
-- [ ] Presets auf `GET/POST/DELETE /api/presets` umstellen – Keys nicht mehr im Browser (IndexedDB) persistieren
-- [ ] Login-Screen an `/api/auth/*` anbinden (Register/Login/Logout)
+- [x] Info-Hinweis im Settings-Modal bei lokalem Preset: „Lokale Modelle können leistungs-/intelligenzseitig begrenzt sein“ (nur Hinweis, kein Hardblock)
+- [x] Presets auf `GET/POST/DELETE /api/presets` umgestellt – Keys werden maskiert ausgeliefert; IndexedDB nur noch Fallback
+- [x] Login-Screen an `/api/auth/*` angebunden (Register/Login/Logout, optional via `HARNESS_REQUIRE_AUTH=1`)
 
 ## Julia – Frontend (`frontend/`) – tasks assigned by Fabi
 - [x] **Traps-View** (gruppiert nach `type` mit `where` & `handling` aus `GET /api/runs/<run_id>`)

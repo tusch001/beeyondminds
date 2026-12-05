@@ -818,9 +818,40 @@ The current interface includes:
 - Ambiguous policies
 - Decisions requiring approval
 
+#### Chat Workspace
+
+- Session history with create / switch / delete; chats persist locally (`localStorage`) and always start with a fresh empty session
+- Managed and linked workspaces (folder explorer, uploads, per-file removal) shared with the backend workspace API
+- File attachments via a type dropdown (image / document / code-text) and an active-preset indicator above the composer
+- Markdown rendering for LLM answers (headings, lists, quotes, tables, code blocks with copy button)
+- Sources rendered as real anchor tags (`web#https://…` → clickable, `target="_blank"`)
+- One-click **Markdown export** of the active chat
+
+#### Preset & Model Configuration
+
+- Preset list with Lokal/Extern badge, masked API-key indicator, endpoint and workdir
+- Preset dialog organised into **Allgemein / Verbindung / Modelle**
+- Provider dropdown filtered by environment (local providers for Lokal, cloud providers for Extern)
+- Solve/Explore model with “load models from endpoint”, optional critic model, optional separate critic endpoint/key/environment
+- Persistence in the backend SQLite store (`/api/presets`), IndexedDB fallback for older servers
+
+#### Result Inspection Details
+
+- Items sorted escalated → uncertain → verified with status filter chips and counts
+- Per item: answer, confidence, method, sources (as links), pro/contra, open points
+- Critic verdict per item (status, model, pro/contra, rule violations, open points, alternative answer)
+- Manual “Antwort erneut prüfen” action (`POST /api/verify`)
+- Generic renderer for topic-specific `details` (objects, lists, nested values)
+
+#### Settings & Account
+
+- Web search configuration (provider, Brave/Tavily keys, SearXNG URL) via `/api/settings`
+- Hint that local models may be limited in capability
+- Optional login/register (`/api/auth/*`), only enforced when the backend enables `HARNESS_REQUIRE_AUTH=1`
+
 The same interface should support different business domains without frontend code changes.
 
-See [`frontend/README.md`](frontend/README.md) for the frontend specification.
+See [`frontend/README.md`](frontend/README.md) for the frontend implementation details, module map, persistence and shortcuts.
 
 ---
 
@@ -958,6 +989,22 @@ beeyondminds/
 │   └── examples/
 │
 └── frontend/
+    ├── index.html
+    ├── README.md
+    ├── css/
+    │   └── styles.css
+    └── js/
+        ├── app.js                  # controller: views, chat, workspaces, settings, auth
+        ├── state.js                # sessions, presets, workspaces, subscriptions
+        ├── renderers.js            # sessions, folder tree, chat messages, presets
+        ├── markdown.js             # safe LLM markdown → DOM
+        ├── db.js                   # IndexedDB preset fallback
+        ├── presets.js              # /api/presets client
+        ├── workspaces.js           # /api/workspaces client + file serialisation
+        ├── results.js              # /api/runs client
+        ├── results-view.js         # summary, items, critic, traps, decisions
+        ├── results-controller.js   # results view controller
+        └── auth.js                 # optional /api/auth client
 ```
 
 #### Component Responsibilities
@@ -1227,9 +1274,12 @@ http://127.0.0.1:8765/
 ```
 
 Views:
-- **Chat** – start runs, choose workspace/preset, see live progress and markdown answers
-- **Ergebnisse** – run picker, summary, items (answer, sources, pro/contra, critic, verify), traps, decisions
-- API: `GET /api/runs`, `GET /api/runs/<run_id>`, `GET /api/workspaces`, `GET /api/health`
+- **Chat** – start runs, choose workspace/preset, see live progress and markdown answers, attach files, export the chat as Markdown
+- **Ergebnisse** – run picker, summary, items (answer, sources as links, pro/contra, critic, verify), traps, decisions
+- **Presets** – create/edit presets (provider, model, critic target, API key) stored via `/api/presets`
+- **Einstellungen** – web search provider and keys; account modal for the optional auth mode
+- API: `GET /api/runs`, `GET /api/runs/<run_id>`, `POST /api/verify`, `GET /api/workspaces`, `GET/POST /api/presets`, `GET/POST /api/settings`, `GET /api/health`
+- See [`frontend/README.md`](frontend/README.md) for the module map, persistence and shortcuts.
 
 Fallback example data (if no real runs exist) is in:
 
@@ -1391,7 +1441,7 @@ Regression test coverage should be expanded whenever new anomalies are discovere
 | Structured outputs | JSON |
 | Usage logging | JSON Lines |
 | Knowledge storage | Markdown and JSON Lines |
-| Frontend | Local web UI: chat + read-only results viewer |
+| Frontend | HTML + CSS + Vanilla JS (ES modules) + Bootstrap 5; IndexedDB/localStorage for client state |
 
 The project deliberately avoids unnecessary infrastructure dependencies.
 
@@ -1528,12 +1578,12 @@ The architecture is designed to demonstrate that reliable agent execution does n
 
 **Status: Working Hackathon MVP.**
 
-The core backend pipeline (`load` → `profile` → `checks` → `EXPLORE` → `SOLVE` + `compute`/`search` → `CRITIC` → guardrails & `merge` → `results.json`), the hardened AST compute sandbox, the SQLite preset/workspace store, and the local HTTP bridge (`harness/server.py`) are implemented and running end-to-end.
+The core backend pipeline (`load` → `profile` → `checks` → `EXPLORE` → `SOLVE` + `compute`/`search` → `CRITIC` → guardrails & `merge` → `results.json`), the hardened AST compute sandbox, the SQLite preset/workspace store, the local HTTP bridge (`harness/server.py`) and the vanilla-JS web UI (chat workspace, presets, settings, results viewer) are implemented and running end-to-end.
 
 Current limitations (vs. enterprise production deployment):
 
 - In-process AST sandbox instead of OS/container process isolation for `compute()`
-- Local single-node `ThreadingHTTPServer` + SQLite without authentication/RBAC or TLS
+- Local single-node `ThreadingHTTPServer` + SQLite; optional local auth exists (`HARNESS_REQUIRE_AUTH=1`) but there is no RBAC or TLS
 - Heuristic regex/pattern checks may produce false positives or miss novel adversarial inputs
 - Uncalibrated LLM confidence scores and dependence on model quality
 - Business ambiguities still require explicit human review and sign-off
@@ -1550,7 +1600,7 @@ The harness should not be considered a certified security, compliance, or autono
 | [AGENTS.md](AGENTS.md) | AI-assisted development instructions |
 | [TODO.md](TODO.md) | Development tasks and milestones |
 | [Mission Template](missions/_template.yaml) | Starting point for new business domains |
-| [Frontend Documentation](frontend/README.md) | Results viewer requirements |
+| [Frontend Documentation](frontend/README.md) | Frontend implementation: screens, modules, persistence, shortcuts, API use |
 | [VS Code Setup](docs/VS_CODE.md) | Custom Endpoint models, MCP tools, tasks, troubleshooting |
 | [Core Rules](harness/rules.md) | Agent operating principles |
 
