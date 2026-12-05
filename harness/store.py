@@ -699,7 +699,8 @@ def create_or_update_workspace(payload: dict[str, Any]) -> dict[str, Any]:
     - kind='dataset': links read-only to an existing folder in data/<dataset>.
     """
     init_db()
-    wid = _sanitize_ws_id(payload.get("id"))
+    raw_id = str(payload.get("id") or "").strip()
+    wid = _sanitize_ws_id(raw_id or None)
     now_ms = int(time.time() * 1000)
 
     dataset = str(payload.get("dataset") or "").strip()
@@ -710,9 +711,19 @@ def create_or_update_workspace(payload: dict[str, Any]) -> dict[str, Any]:
 
     with _DB_LOCK, _connect() as conn:
         existing = conn.execute("SELECT * FROM workspaces WHERE id = ?", (wid,)).fetchone()
+        lp = validate_local_folder(local_path) if local_path else None
 
-        if local_path:
-            lp = validate_local_folder(local_path)
+        # Linking the same folder twice should select the existing workspace, not duplicate it.
+        if lp is not None and not raw_id:
+            duplicate = conn.execute(
+                "SELECT * FROM workspaces WHERE kind = 'linked' AND data_dir = ?",
+                (str(lp),),
+            ).fetchone()
+            if duplicate is not None:
+                wid = str(duplicate["id"])
+                existing = duplicate
+
+        if lp is not None:
             kind = "linked"
             data_dir = str(lp)
             name = raw_name or (existing["name"] if existing else lp.name)

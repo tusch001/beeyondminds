@@ -832,15 +832,15 @@ class HarnessHandler(SimpleHTTPRequestHandler):
                     "file_count": file_count,
                     "entry_count": len(files),
                 }
+                ws_payload: dict[str, Any] = {
+                    "name": str(payload.get("name") or folder.name),
+                    "local_path": str(folder),
+                }
                 ws_id = str(payload.get("workspace_id") or payload.get("session_id") or "").strip()
                 if ws_id:
-                    resp["workspace"] = store.create_or_update_workspace(
-                        {
-                            "id": ws_id,
-                            "name": str(payload.get("name") or folder.name),
-                            "local_path": str(folder),
-                        }
-                    )
+                    ws_payload["id"] = ws_id
+                # No id -> create a NEW workspace, so opening another folder does not overwrite the previous one.
+                resp["workspace"] = store.create_or_update_workspace(ws_payload)
                 self._send_json(resp)
             except PermissionError as exc:
                 self._send_json({"error": str(exc)}, status=HTTPStatus.UNSUPPORTED_MEDIA_TYPE)

@@ -77,7 +77,39 @@ export const state = {
   openedFolder: null,
   folderError: null,
   workspaceFiles: [],
+  workspaces: [],
+  activeWorkspaceId: null,
+  activeWorkspace: null,
 };
+
+const SESSION_STORAGE_KEY = 'beeyondminds_sessions_v1';
+
+// Restore chat history (local only; no secrets are stored here).
+try {
+  const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+  if (raw) {
+    const saved = JSON.parse(raw);
+    if (Array.isArray(saved?.sessions) && saved.sessions.length > 0) {
+      state.sessions = saved.sessions;
+      state.activeSessionId = saved.sessions.some((s) => s.id === saved.activeSessionId)
+        ? saved.activeSessionId
+        : saved.sessions[0].id;
+    }
+  }
+} catch {
+  // Ignore corrupt local storage and keep the default welcome session.
+}
+
+function persistSessions() {
+  try {
+    localStorage.setItem(
+      SESSION_STORAGE_KEY,
+      JSON.stringify({ sessions: state.sessions, activeSessionId: state.activeSessionId })
+    );
+  } catch {
+    // Storage may be full or disabled; chats still work in memory.
+  }
+}
 
 export function subscribe(listener) {
   listeners.add(listener);
@@ -85,6 +117,7 @@ export function subscribe(listener) {
 }
 
 export function notify() {
+  persistSessions();
   for (const listener of listeners) {
     listener(state);
   }
@@ -98,22 +131,82 @@ export function getActivePerk() {
   return state.perks.find((p) => p.id === state.activePerkId) || null;
 }
 
-export function createSession(title = 'Neue Sitzung') {
+export function getActiveWorkspace() {
+  return state.workspaces.find((w) => w.id === state.activeWorkspaceId) || null;
+}
+
+export function setWorkspaces(workspaces) {
+  const list = Array.isArray(workspaces) ? workspaces : [];
+  state.workspaces = list;
+  if (state.activeWorkspaceId && !list.some((w) => w.id === state.activeWorkspaceId)) {
+    state.activeWorkspaceId = null;
+    state.activeWorkspace = null;
+  }
+  notify();
+}
+
+export function selectWorkspace(workspaceId) {
+  state.activeWorkspaceId = workspaceId || null;
+  const session = getActiveSession();
+  if (session) {
+    session.workspaceId = state.activeWorkspaceId;
+  }
+  state.openedFolder = null;
+  state.workspaceFiles = [];
+  state.activeWorkspace = state.workspaces.find((w) => w.id === state.activeWorkspaceId) || null;
+  notify();
+}
+
+export function setActiveWorkspace(workspace) {
+  state.activeWorkspace = workspace || null;
+  if (workspace) state.activeWorkspaceId = workspace.id;
+  notify();
+}
+
+export function setSessionWorkspace(sessionId, workspaceId) {
+  const session = state.sessions.find((s) => s.id === sessionId);
+  if (!session) return;
+  session.workspaceId = workspaceId || null;
+  notify();
+}
+
+export function createSession(title = 'Neue Sitzung', workspaceId = state.activeWorkspaceId) {
+  // Re-use an existing empty "Neue Sitzung" instead of stacking duplicates.
+  if (title === 'Neue Sitzung') {
+    const empty = state.sessions.find(
+      (s) => s.title === 'Neue Sitzung' && Array.isArray(s.messages) && s.messages.length === 0
+    );
+    if (empty) {
+      empty.workspaceId = workspaceId || empty.workspaceId || null;
+      state.activeSessionId = empty.id;
+      state.activeWorkspaceId = empty.workspaceId || null;
+      notify();
+      return empty;
+    }
+  }
+
   const session = {
     id: crypto.randomUUID(),
     title,
+    workspaceId: workspaceId || null,
     createdAt: Date.now(),
     messages: [],
   };
   state.sessions.unshift(session);
   state.activeSessionId = session.id;
+  state.activeWorkspaceId = session.workspaceId;
   notify();
   return session;
 }
 
 export function selectSession(sessionId) {
-  if (state.sessions.some((s) => s.id === sessionId)) {
+  const session = state.sessions.find((s) => s.id === sessionId);
+  if (session) {
     state.activeSessionId = sessionId;
+    state.activeWorkspaceId = session.workspaceId || null;
+    state.openedFolder = null;
+    state.activeWorkspace = null;
+    state.workspaceFiles = [];
     notify();
   }
 }
@@ -125,7 +218,11 @@ export function deleteSession(sessionId) {
       createSession('Neue Sitzung');
       return;
     }
-    state.activeSessionId = state.sessions[0].id;
+    const next = state.sessions[0];
+    state.activeSessionId = next.id;
+    state.activeWorkspaceId = next.workspaceId || null;
+    state.activeWorkspace = null;
+    state.workspaceFiles = [];
   }
   notify();
 }

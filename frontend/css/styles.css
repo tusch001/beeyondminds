@@ -724,6 +724,31 @@ body {
   position: relative;
 }
 
+.workspace-list {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.workspace-card {
+  background: rgba(23, 20, 48, 0.55);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 0.5rem 0.6rem;
+  cursor: pointer;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.workspace-card:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--glow-soft);
+}
+
+.workspace-card.active {
+  border-color: rgba(196, 181, 253, 0.55);
+  background: linear-gradient(145deg, rgba(124, 92, 255, 0.22) 0%, rgba(30, 25, 62, 0.75) 100%);
+  box-shadow: var(--glow-strong);
+}
+
 .critic-target-box {
   border: 1px dashed var(--color-border);
   border-radius: 12px;

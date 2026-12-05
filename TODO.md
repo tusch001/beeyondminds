@@ -24,6 +24,7 @@ Milestone = what must work before the next phase starts.
 
 **Phase 5 – backend store & final demo runs**
 - [x] `sqlite3`-Store (`runs/config.db`, keine neue Dependency) für Model-Presets, Keys & Workspaces + `/api/presets`, `/api/settings`, `/api/workspaces` (Keys nur maskiert zum Frontend)
+- [x] Multi-Workspace-Verwaltung (mehrere verknüpfte/hochgeladene Workspaces, aktiver Workspace, Projektordner-Liste) + Chat-Session-Handling (keine doppelten „Neue Sitzung“, Chats persistent)
 - [x] Multi-Provider-Websuche (Brave/Tavily/SearXNG/Wikipedia) + Auswahl im Settings-Modal + lokale SearXNG-Instanz (`docker-compose.search.yml`, Port 8889)
 - [x] Echte Demo-Runs + Backups in `runs/examples/`: `demo_expense_audit`, `uc1_sales_kpis`, `uc2_service_reports`, Web-Search-Q&A
 - [x] README/PITCH auf finalen Stand gebracht (Provider, Search, VS Code, Status)

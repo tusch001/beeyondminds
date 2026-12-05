@@ -6,6 +6,7 @@ import {
   renderPendingAttachments,
   renderPerks,
   renderSessions,
+  renderWorkspaceList,
 } from './renderers.js';
 import {
   addLLMMessageToActiveSession,
@@ -20,12 +21,16 @@ import {
   removePendingAttachment,
   selectPerk,
   selectSession,
+  selectWorkspace,
+  setActiveWorkspace,
   setFolderError,
   setLeftSidebarOpen,
   setOpenedFolder,
   setPerks,
   setRightSidebarOpen,
+  setSessionWorkspace,
   setWorkspaceFiles,
+  setWorkspaces,
   state,
   subscribe,
 } from './state.js';
@@ -33,6 +38,7 @@ import {
   deleteWorkspace,
   deleteWorkspaceFile,
   getWorkspace,
+  listWorkspaces,
   serializeFilesForApi,
   uploadWorkspaceFiles,
   upsertWorkspace,
@@ -57,6 +63,7 @@ const dom = {
   resultsViewEl: document.getElementById('results-view'),
   btnOpenFolder: document.getElementById('btn-open-folder'),
   hiddenFolderInput: document.getElementById('hidden-folder-input'),
+  workspaceList: document.getElementById('workspace-list'),
   folderContent: document.getElementById('folder-content'),
   currentSessionTitle: document.getElementById('current-session-title'),
   chatScrollContainer: document.getElementById('chat-scroll-container'),
@@ -129,16 +136,51 @@ function autoResizeTextarea() {
   dom.chatInput.style.height = `${Math.min(dom.chatInput.scrollHeight, 180)}px`;
 }
 
+async function refreshWorkspaces(selectId = null) {
+  try {
+    const list = await listWorkspaces();
+    setWorkspaces(list);
+    let target = selectId
+      || state.activeWorkspaceId
+      || (getActiveSession() && getActiveSession().workspaceId)
+      || (list[0] && list[0].id)
+      || null;
+    if (target && !list.some((w) => w.id === target)) {
+      target = list[0] ? list[0].id : null;
+    }
+    if (target) {
+      selectWorkspace(target);
+    } else {
+      setActiveWorkspace(null);
+      setWorkspaceFiles([]);
+    }
+    await syncActiveWorkspace();
+  } catch {
+    setWorkspaces([]);
+    setActiveWorkspace(null);
+    setWorkspaceFiles([]);
+  }
+}
+
 async function syncActiveWorkspace() {
-  const session = getActiveSession();
-  if (!session || session.id === 'session-welcome') {
+  const wsId = state.activeWorkspaceId;
+  if (!wsId) {
+    setActiveWorkspace(null);
     setWorkspaceFiles([]);
     return;
   }
   try {
-    const ws = await getWorkspace(session.id);
-    setWorkspaceFiles(ws?.files || []);
-    if (ws && ws.kind === 'linked' && ws.local_path) {
+    const ws = await getWorkspace(wsId);
+    if (!ws) {
+      setActiveWorkspace(null);
+      setWorkspaceFiles([]);
+      return;
+    }
+    setActiveWorkspace(ws);
+    setWorkspaceFiles(ws.files || []);
+    const session = getActiveSession();
+    if (session) setSessionWorkspace(session.id, ws.id);
+    if (ws.kind === 'linked' && ws.local_path) {
       setOpenedFolder({
         name: ws.name || ws.local_path,
         path: ws.local_path,
@@ -146,7 +188,24 @@ async function syncActiveWorkspace() {
       });
     }
   } catch {
+    setActiveWorkspace(null);
     setWorkspaceFiles([]);
+  }
+}
+
+async function handleDeleteWorkspace(ws) {
+  if (!ws || !ws.id) return;
+  if (!window.confirm(`Workspace „${ws.name || ws.id}“ entfernen? Der lokale Ordner bleibt erhalten.`)) {
+    return;
+  }
+  try {
+    await deleteWorkspace(ws.id);
+    if (state.activeWorkspaceId === ws.id) {
+      selectWorkspace(null);
+    }
+    await refreshWorkspaces();
+  } catch (err) {
+    setFolderError(`Workspace konnte nicht entfernt werden: ${err.message}`);
   }
 }
 
@@ -159,18 +218,24 @@ function renderAll() {
     },
     onDelete: (id) => {
       deleteSession(id);
-      deleteWorkspace(id).catch(() => {});
       syncActiveWorkspace();
     },
+  });
+
+  renderWorkspaceList(dom.workspaceList, state, {
+    onSelect: (id) => {
+      selectWorkspace(id);
+      syncActiveWorkspace();
+    },
+    onDelete: (ws) => handleDeleteWorkspace(ws),
   });
 
   renderFolderView(dom.folderContent, state, {
     onClear: () => clearOpenedFolder(),
     onDeleteFile: async (fileName) => {
-      const session = getActiveSession();
-      if (!session) return;
+      if (!state.activeWorkspaceId) return;
       try {
-        await deleteWorkspaceFile(session.id, fileName);
+        await deleteWorkspaceFile(state.activeWorkspaceId, fileName);
         await syncActiveWorkspace();
       } catch {
         setFolderError(`Datei „${fileName}“ konnte nicht gelöscht werden.`);
@@ -259,7 +324,8 @@ function openPerkModal(perk = null) {
 async function sendHarnessReply(userText, attachments) {
   const activePerk = getActivePerk();
   const session = getActiveSession();
-  const workdir = (state.openedFolder && (state.openedFolder.path || state.openedFolder.name))
+  const workdir = (state.activeWorkspace && (state.activeWorkspace.local_path || state.activeWorkspace.name))
+    || (state.openedFolder && (state.openedFolder.path || state.openedFolder.name))
     || (activePerk && activePerk.workdir)
     || '';
   showPendingIndicator();
@@ -276,11 +342,13 @@ async function sendHarnessReply(userText, attachments) {
 
   const payload = {
     message: userText || '(nur Anhänge)',
-    workspace_id: session ? session.id : '',
+    workspace_id: state.activeWorkspaceId || '',
     session_id: session ? session.id : '',
     preset_id: activePerk ? activePerk.id : '',
     workdir,
-    local_path: (state.openedFolder && state.openedFolder.path) || '',
+    local_path: (state.activeWorkspace && state.activeWorkspace.local_path)
+      || (state.openedFolder && state.openedFolder.path)
+      || '',
     endpoint: activePerk && activePerk.url ? activePerk.url : '',
     api_key: activePerk && activePerk.apiKey ? activePerk.apiKey : '',
     model: activePerk && activePerk.model ? activePerk.model : '',
@@ -488,21 +556,26 @@ async function collectFilesFromDirectoryHandle(dirHandle, prefix = '', depth = 0
 }
 
 async function uploadFilesToActiveWorkspace(fileEntries) {
-  const session = getActiveSession();
-  if (!session || !fileEntries || fileEntries.length === 0) return;
+  if (!fileEntries || fileEntries.length === 0) return;
 
+  const session = getActiveSession();
   const activePerk = getActivePerk();
   try {
-    await upsertWorkspace({
-      id: session.id,
-      name: session.title || 'Neue Sitzung',
-      preset_id: activePerk ? activePerk.id : undefined,
-    });
+    let wsId = state.activeWorkspace && state.activeWorkspace.kind === 'managed'
+      ? state.activeWorkspace.id
+      : null;
+    if (!wsId) {
+      const created = await upsertWorkspace({
+        name: (session && session.title) || 'Uploads',
+        preset_id: activePerk ? activePerk.id : undefined,
+      });
+      wsId = created.id;
+    }
     const rawFiles = fileEntries.map((item) => item.file || item);
     const serialized = await serializeFilesForApi(rawFiles);
     if (serialized.length > 0) {
-      await uploadWorkspaceFiles(session.id, serialized);
-      await syncActiveWorkspace();
+      await uploadWorkspaceFiles(wsId, serialized);
+      await refreshWorkspaces(wsId);
     }
   } catch {
     // Backend workspace API might not be active yet; local tree still renders
@@ -578,13 +651,12 @@ function buildTreeFromEntries(entries) {
 }
 
 async function handleOpenFolder() {
-  // Preferred: native OS folder dialog via the local backend (read-only linked workspace).
+  // Preferred: native OS folder dialog via the local backend (creates a NEW linked workspace).
   try {
-    const session = getActiveSession();
     const resp = await fetch('/api/pick-folder', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ workspace_id: session ? session.id : '' }),
+      body: JSON.stringify({}),
     });
     const data = await resp.json();
     if (!resp.ok || data.error) {
@@ -593,9 +665,11 @@ async function handleOpenFolder() {
     if (data.cancelled || !data.path) {
       return;
     }
-    const tree = buildTreeFromEntries(data.files || []);
-    setOpenedFolder({ name: data.name || data.path, path: data.path, tree });
-    await syncActiveWorkspace();
+    const ws = data.workspace;
+    if (!ws) {
+      throw new Error('Backend did not return a workspace.');
+    }
+    await refreshWorkspaces(ws.id);
     return;
   } catch {
     // Fall back to browser directory picker (e.g. server not reachable).
@@ -748,14 +822,7 @@ function bindEvents() {
   dom.btnViewResults.addEventListener('click', () => switchView('results'));
 
   dom.btnNewSession.addEventListener('click', () => {
-    const session = createSession('Neue Sitzung');
-    const activePerk = getActivePerk();
-    upsertWorkspace({
-      id: session.id,
-      name: session.title,
-      preset_id: activePerk ? activePerk.id : undefined,
-    }).catch(() => {});
-    setWorkspaceFiles([]);
+    createSession('Neue Sitzung');
     dom.leftSidebarWrapper.classList.remove('is-open');
     dom.chatInput.focus();
   });
@@ -858,7 +925,7 @@ async function init() {
     renderAll();
   }
 
-  syncActiveWorkspace();
+  await refreshWorkspaces();
 }
 
 init();

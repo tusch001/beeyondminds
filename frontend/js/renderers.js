@@ -346,6 +346,47 @@ function buildFolderTreeList(nodes) {
   return ul;
 }
 
+export function renderWorkspaceList(containerEl, state, { onSelect, onDelete }) {
+  containerEl.innerHTML = '';
+  if (!state.workspaces || state.workspaces.length === 0) {
+    containerEl.innerHTML = `
+      <div class="text-muted-token small px-1 py-2">
+        Noch keine Workspaces. Mit <strong>Öffnen</strong> einen Projektordner hinzufügen.
+      </div>
+    `;
+    return;
+  }
+
+  for (const ws of state.workspaces) {
+    const isActive = ws.id === state.activeWorkspaceId;
+    const isLinked = ws.kind === 'linked';
+    const card = document.createElement('div');
+    card.className = `workspace-card ${isActive ? 'active' : ''}`;
+    card.title = ws.local_path || ws.name;
+    card.innerHTML = `
+      <div class="d-flex align-items-start justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+          <i class="bi ${isLinked ? 'bi-folder2-open' : 'bi-hdd-stack'} text-accent flex-shrink-0"></i>
+          <span class="fw-semibold small text-truncate">${escapeHtml(ws.name || ws.id)}</span>
+        </div>
+        <button type="button" class="btn btn-link btn-sm p-0 text-muted-token flex-shrink-0 btn-delete-workspace" title="Workspace entfernen">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+      <div class="d-flex align-items-center gap-2 mt-1 small text-secondary">
+        <span class="badge ${isLinked ? 'badge-accent' : 'badge-surface'}">${isLinked ? 'Verknüpft' : 'Upload'}</span>
+        <span>${Number(ws.file_count) || 0} Dateien</span>
+      </div>
+    `;
+    card.addEventListener('click', () => onSelect(ws.id));
+    card.querySelector('.btn-delete-workspace').addEventListener('click', (e) => {
+      e.stopPropagation();
+      onDelete(ws);
+    });
+    containerEl.appendChild(card);
+  }
+}
+
 export function renderFolderView(containerEl, state, { onClear, onDeleteFile }) {
   containerEl.innerHTML = '';
 
@@ -362,12 +403,13 @@ export function renderFolderView(containerEl, state, { onClear, onDeleteFile }) 
 
   // Show synced workspace files from backend if available
   if (state.workspaceFiles && state.workspaceFiles.length > 0) {
+    const active = state.activeWorkspace;
     const wsHeader = document.createElement('div');
     wsHeader.className = 'folder-header-pill d-flex align-items-center justify-content-between gap-2 mb-1';
     wsHeader.innerHTML = `
       <div class="d-flex align-items-center gap-2 min-w-0">
-        <i class="bi bi-hdd-stack text-accent flex-shrink-0"></i>
-        <span class="fw-medium text-truncate">Workspace (${state.workspaceFiles.length})</span>
+        <i class="bi ${active && active.kind === 'linked' ? 'bi-folder2-open' : 'bi-hdd-stack'} text-accent flex-shrink-0"></i>
+        <span class="fw-medium text-truncate">${escapeHtml(active ? active.name : 'Workspace')} (${state.workspaceFiles.length})</span>
       </div>
     `;
     containerEl.appendChild(wsHeader);
@@ -405,12 +447,17 @@ export function renderFolderView(containerEl, state, { onClear, onDeleteFile }) 
 
   const folder = state.openedFolder;
   if (!folder) {
-    if (!state.workspaceFiles || state.workspaceFiles.length === 0) {
+    if (!state.activeWorkspace) {
       containerEl.innerHTML = `
         <div class="text-muted-token small px-1">
-          Kein Ordner geöffnet.
+          Kein Arbeitsordner ausgewählt.
         </div>
       `;
+    } else {
+      const empty = document.createElement('div');
+      empty.className = 'text-muted-token small px-2 pt-2';
+      empty.textContent = 'Keine unterstützten Dateien oder Projekte in diesem Workspace.';
+      containerEl.appendChild(empty);
     }
     return;
   }
