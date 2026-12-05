@@ -23,6 +23,10 @@ python harness/run.py --mission missions/uc1_sales_kpis.yaml --limit 3
 python harness/server.py      # http://127.0.0.1:8765/
 ```
 
+> **No key needed to start the server/UI.** The server starts without `.env`; configure the
+> model/key later in **Presets → Neu** (or Settings). Only **CLI runs** (`harness/run.py`) need
+> `LLM_API_KEY` in `.env`, because they start a run immediately.
+
 > **401 / “User not found”**: the API key is missing, still a placeholder, or an exported
 > `LLM_API_KEY` shell variable overrides `.env`. Check with:
 > ```bash
