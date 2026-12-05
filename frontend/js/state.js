@@ -76,6 +76,7 @@ export const state = {
   rightSidebarOpen: true,
   openedFolder: null,
   folderError: null,
+  workspaceFiles: [],
 };
 
 export function subscribe(listener) {
@@ -139,8 +140,7 @@ export function addMessageToActiveSession(message) {
   if (message.role === 'user' && session.title === 'Neue Sitzung') {
     const textBlock = message.blocks.find((b) => b.type === 'text' || b.type === 'markdown');
     if (textBlock && textBlock.content.trim()) {
-      const clean = textBlock.content.trim();
-      session.title = clean.length > 34 ? `${clean.slice(0, 34)}…` : clean;
+      session.title = textBlock.content.trim().replace(/\s+/g, ' ');
     }
   }
 
@@ -195,6 +195,7 @@ export function addPendingAttachments(files, category) {
     size: file.size,
     categoryId: category.id,
     icon: category.icon,
+    rawFile: file,
   }));
   state.pendingAttachments.push(...mapped);
   notify();
@@ -234,5 +235,10 @@ export function setFolderError(message) {
 export function clearOpenedFolder() {
   state.openedFolder = null;
   state.folderError = null;
+  notify();
+}
+
+export function setWorkspaceFiles(files) {
+  state.workspaceFiles = Array.isArray(files) ? files : [];
   notify();
 }

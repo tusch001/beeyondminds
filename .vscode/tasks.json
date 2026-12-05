@@ -1,0 +1,29 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Harness: Server starten",
+      "type": "shell",
+      "command": "python harness/server.py --port 8765",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "Harness: Demo-Run (Spesen)",
+      "type": "shell",
+      "command": "python harness/run.py --mission missions/demo_expense_audit.yaml --limit 3",
+      "problemMatcher": []
+    },
+    {
+      "label": "Harness: Benchmark (offline)",
+      "type": "shell",
+      "command": "python harness/bench.py",
+      "problemMatcher": []
+    }
+  ]
+}

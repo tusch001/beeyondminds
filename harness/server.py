@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import re
 import subprocess
@@ -47,6 +48,8 @@ _RUN_LOCK = threading.Lock()
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _MODELS_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 _MODELS_TTL_SEC = 600.0
+
+logger = logging.getLogger("beeyondminds.server")
 _ALLOWED_HOSTS = {
     (urlparse(u).hostname or "").lower()
     for u in llm.PROVIDER_BASE_URLS.values()
@@ -374,20 +377,40 @@ def _execute_harness(payload: dict[str, Any], *, is_chat: bool) -> dict[str, Any
     api_key = str(payload.get("api_key") or (preset.get("api_key") if preset else "") or "").strip()
     model = str(payload.get("model") or (preset.get("model") if preset else "") or "").strip() or None
     critic_model = str(payload.get("critic_model") or (preset.get("critic_model") if preset else "") or "").strip()
+    critic_url = str(payload.get("critic_url") or (preset.get("critic_url") if preset else "") or "").strip()
+    critic_api_key = str(
+        payload.get("critic_api_key") or (preset.get("critic_api_key") if preset else "") or ""
+    ).strip()
+    critic_mode = str(payload.get("critic_mode") or (preset.get("critic_mode") if preset else "") or "inherit").strip().lower()
     mode = str(payload.get("mode") or (preset.get("mode") if preset else "") or "").strip().lower()
 
     if endpoint and not _is_allowed_endpoint(endpoint):
         raise ValueError("Endpoint host is not in allowed provider list.")
+    if critic_url and not _is_allowed_endpoint(critic_url):
+        raise ValueError("Critic endpoint host is not in allowed provider list.")
 
     overrides: dict[str, str] = {}
     if endpoint:
         overrides["LLM_BASE_URL"] = endpoint
         if mode == "local" or llm.is_local_endpoint(endpoint):
-            # Ensure CRITIC / EXPLORE also stay local when local mode is selected.
-            overrides["LLM_CRITIC_BASE_URL"] = endpoint
+            # EXPLORE follows the main model; CRITIC only when no separate target is configured.
             overrides["LLM_EXPLORE_BASE_URL"] = endpoint
+            if not critic_url:
+                overrides["LLM_CRITIC_BASE_URL"] = endpoint
     if api_key:
         overrides["LLM_API_KEY"] = api_key
+
+    # Mixed local/external setups: CRITIC may use its own endpoint, mode and key.
+    if critic_url:
+        overrides["LLM_CRITIC_BASE_URL"] = critic_url
+        if critic_api_key:
+            overrides["LLM_CRITIC_API_KEY"] = critic_api_key
+        elif llm.is_local_endpoint(critic_url):
+            overrides["LLM_CRITIC_API_KEY"] = "local"
+    elif critic_api_key:
+        overrides["LLM_CRITIC_API_KEY"] = critic_api_key
+    if critic_mode == "local" and critic_url and not llm.is_local_endpoint(critic_url):
+        logger.warning("Preset declares critic_mode=local but critic_url is not a local endpoint.")
     if critic_model:
         overrides["LLM_CRITIC_MODEL"] = critic_model
 

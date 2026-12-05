@@ -126,19 +126,21 @@ export function renderSessions(listEl, state, { onSelect, onDelete }) {
 
   for (const session of state.sessions) {
     const li = document.createElement('li');
+    li.className = 'w-100 min-w-0';
     const isActive = session.id === state.activeSessionId;
 
     const item = document.createElement('div');
-    item.className = `session-item d-flex align-items-center justify-content-between gap-2 ${isActive ? 'active' : ''}`;
+    item.className = `session-item d-flex align-items-center justify-content-between gap-2 w-100 min-w-0 ${isActive ? 'active' : ''}`;
     item.setAttribute('role', 'button');
+    item.title = session.title;
 
     const label = document.createElement('span');
-    label.className = 'text-truncate small d-flex align-items-center gap-2 min-w-0';
+    label.className = 'text-truncate small d-flex align-items-center gap-2 flex-grow-1 min-w-0';
     label.innerHTML = `<i class="bi bi-chat-left-text text-secondary flex-shrink-0"></i><span class="text-truncate">${escapeHtml(session.title)}</span>`;
 
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
-    delBtn.className = 'btn btn-link btn-sm p-0 text-secondary session-delete-btn';
+    delBtn.className = 'btn btn-link btn-sm p-0 text-secondary session-delete-btn flex-shrink-0';
     delBtn.title = 'Sitzung löschen';
     delBtn.innerHTML = '<i class="bi bi-trash"></i>';
     delBtn.addEventListener('click', (e) => {
@@ -155,7 +157,9 @@ export function renderSessions(listEl, state, { onSelect, onDelete }) {
 
 export function renderMessages(listEl, emptyEl, titleEl, scrollContainer) {
   const session = getActiveSession();
-  titleEl.textContent = session ? session.title : 'Neue Sitzung';
+  const title = session ? session.title : 'Neue Sitzung';
+  titleEl.textContent = title;
+  titleEl.title = title;
 
   listEl.innerHTML = '';
 
@@ -270,8 +274,12 @@ export function renderPerks(listEl, indicatorEl, state, { onSelect, onEdit }) {
       }
       ${
         perk.criticModel
-          ? `<div class="small text-secondary text-truncate mt-1" title="Critic: ${escapeHtml(perk.criticModel)}">
-               <i class="bi bi-shield-check me-1"></i>Critic: ${escapeHtml(perk.criticModel)}
+          ? `<div class="small text-secondary text-truncate mt-1" title="Critic: ${escapeHtml(perk.criticModel)}${perk.criticUrl ? ' @ ' + escapeHtml(perk.criticUrl) : ''}">
+               <i class="bi bi-shield-check me-1"></i>Critic: ${escapeHtml(perk.criticModel)}${
+                 perk.criticUrl
+                   ? ` <span class="text-muted-token">(${escapeHtml(perk.criticUrl)})</span>`
+                   : ''
+               }
              </div>`
           : ''
       }
@@ -338,7 +346,7 @@ function buildFolderTreeList(nodes) {
   return ul;
 }
 
-export function renderFolderView(containerEl, state, { onClear }) {
+export function renderFolderView(containerEl, state, { onClear, onDeleteFile }) {
   containerEl.innerHTML = '';
 
   if (state.folderError) {
@@ -352,13 +360,55 @@ export function renderFolderView(containerEl, state, { onClear }) {
     return;
   }
 
-  const folder = state.openedFolder;
-  if (!folder) {
-    containerEl.innerHTML = `
-      <div class="text-muted-token small px-1">
-        Kein Ordner geöffnet.
+  // Show synced workspace files from backend if available
+  if (state.workspaceFiles && state.workspaceFiles.length > 0) {
+    const wsHeader = document.createElement('div');
+    wsHeader.className = 'folder-header-pill d-flex align-items-center justify-content-between gap-2 mb-1';
+    wsHeader.innerHTML = `
+      <div class="d-flex align-items-center gap-2 min-w-0">
+        <i class="bi bi-hdd-stack text-accent flex-shrink-0"></i>
+        <span class="fw-medium text-truncate">Workspace (${state.workspaceFiles.length})</span>
       </div>
     `;
+    containerEl.appendChild(wsHeader);
+
+    const ul = document.createElement('ul');
+    ul.className = 'folder-tree mb-2';
+    for (const fileEntry of state.workspaceFiles) {
+      const fileName = typeof fileEntry === 'string' ? fileEntry : fileEntry.name;
+      const li = document.createElement('li');
+      const row = document.createElement('div');
+      row.className = 'folder-node justify-content-between';
+      row.innerHTML = `
+        <span class="d-flex align-items-center gap-2 min-w-0">
+          <i class="bi bi-file-earmark text-muted-token flex-shrink-0"></i>
+          <span class="text-truncate" title="${escapeHtml(fileName)}">${escapeHtml(fileName)}</span>
+        </span>
+      `;
+      if (onDeleteFile) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-link btn-sm p-0 text-muted-token flex-shrink-0';
+        delBtn.title = 'Datei aus Workspace entfernen';
+        delBtn.innerHTML = '<i class="bi bi-x"></i>';
+        delBtn.addEventListener('click', () => onDeleteFile(fileName));
+        row.appendChild(delBtn);
+      }
+      li.appendChild(row);
+      ul.appendChild(li);
+    }
+    containerEl.appendChild(ul);
+  }
+
+  const folder = state.openedFolder;
+  if (!folder) {
+    if (!state.workspaceFiles || state.workspaceFiles.length === 0) {
+      containerEl.innerHTML = `
+        <div class="text-muted-token small px-1">
+          Kein Ordner geöffnet.
+        </div>
+      `;
+    }
     return;
   }
 

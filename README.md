@@ -1071,6 +1071,19 @@ In the **UI**, open *Presets → Neu/Bearbeiten*, set **Modell** and **Critic-Mo
 The ⟳ button next to *Modell* loads all available model IDs from the endpoint
 (`GET /api/models`, cached 10 min) so you can pick from OpenRouter, Ollama, LM Studio, etc.
 
+**Mixed local + cloud (recommended for privacy):** keep `SOLVE` local and only send the
+independent review to a cloud model — or vice versa. In the UI open
+*Critic eigenes Ziel* and set a separate Critic URL / key; via `.env`:
+
+```dotenv
+LLM_PROVIDER=local
+LLM_MODEL=qwen2.5:7b                  # data stays on-prem
+LLM_CRITIC_PROVIDER=openrouter
+LLM_CRITIC_BASE_URL=https://openrouter.ai/api/v1
+LLM_CRITIC_API_KEY=sk-or-v1-...
+LLM_CRITIC_MODEL=deepseek/deepseek-chat
+```
+
 #### 4. UI / Backend SQLite Presets
 
 Keys and presets can also be managed via the backend SQLite store (`runs/config.db`, gitignored; secrets are never returned in plaintext):
@@ -1102,6 +1115,22 @@ python harness/server.py
 | `--resume` | Resume an existing `run_id` from checkpoints |
 | `--question` / `--data-dir` | Ad-hoc Q&A on any data folder |
 | `--web-search` | Enable opt-in web search (outbound DLP + injection filter) |
+| `--critic-model` | Override the model for the CRITIC step only |
+
+---
+
+### 17b. VS Code Integration
+
+The harness ships with three levels of VS Code support:
+
+1. **Tasks** (`.vscode/tasks.json`): *Terminal → Run Task* →
+   `Harness: Server starten`, `Harness: Demo-Run (Spesen)`, `Harness: Benchmark (offline)`.
+   The UI is then available at `http://127.0.0.1:8765/` (open via *Simple Browser*).
+2. **MCP server** (`harness/mcp_server.py`, configured in `.vscode/mcp.json`):
+   exposes `list_missions`, `run_mission`, `ask_data`, `list_runs`, `get_run` as tools to
+   VS Code Copilot Agent Mode / Cursor / Claude. Uses only stdio and the local repo — no
+   network service, no extra dependencies.
+3. **Full sidebar extension** (optional): a thin TypeScript webview around the same HTTP API.
 
 ---
 

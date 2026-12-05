@@ -25,9 +25,19 @@ import {
   setOpenedFolder,
   setPerks,
   setRightSidebarOpen,
+  setWorkspaceFiles,
   state,
   subscribe,
 } from './state.js';
+import {
+  deleteWorkspace,
+  deleteWorkspaceFile,
+  getWorkspace,
+  serializeFilesForApi,
+  uploadWorkspaceFiles,
+  upsertWorkspace,
+} from './workspaces.js';
+import { initResultsView } from './results-controller.js';
 
 // DOM references
 const dom = {
@@ -41,6 +51,10 @@ const dom = {
   btnCollapseLeft: document.getElementById('btn-collapse-left'),
   btnCollapseRight: document.getElementById('btn-collapse-right'),
   btnExportChat: document.getElementById('btn-export-chat'),
+  btnViewChat: document.getElementById('btn-view-chat'),
+  btnViewResults: document.getElementById('btn-view-results'),
+  chatView: document.getElementById('chat-view'),
+  resultsViewEl: document.getElementById('results-view'),
   btnOpenFolder: document.getElementById('btn-open-folder'),
   hiddenFolderInput: document.getElementById('hidden-folder-input'),
   folderContent: document.getElementById('folder-content'),
@@ -61,12 +75,13 @@ const dom = {
   perkForm: document.getElementById('perk-form'),
   perkId: document.getElementById('perk-id'),
   perkName: document.getElementById('perk-name'),
-  perkWorkdir: document.getElementById('perk-workdir'),
-  btnPickPerkWorkdir: document.getElementById('btn-pick-perk-workdir'),
-  hiddenPerkWorkdirInput: document.getElementById('hidden-perk-workdir-input'),
   perkUrl: document.getElementById('perk-url'),
+  perkUrlDropdown: document.getElementById('perk-url-dropdown'),
   perkModel: document.getElementById('perk-model'),
   perkCriticModel: document.getElementById('perk-critic-model'),
+  perkCriticUrl: document.getElementById('perk-critic-url'),
+  perkCriticApiKey: document.getElementById('perk-critic-apikey'),
+  perkCriticMode: document.getElementById('perk-critic-mode'),
   perkModelOptions: document.getElementById('perk-model-options'),
   perkModelHint: document.getElementById('perk-model-hint'),
   btnLoadModels: document.getElementById('btn-load-models'),
@@ -79,6 +94,22 @@ const dom = {
 
 const perkModal = new bootstrap.Modal(dom.perkModalEl);
 let selectedFileCategory = null;
+let resultsView = null;
+
+function switchView(viewName) {
+  const isResults = viewName === 'results';
+
+  dom.chatView.classList.toggle('d-none', isResults);
+  dom.resultsViewEl.classList.toggle('d-none', !isResults);
+  dom.btnViewChat.classList.toggle('active', !isResults);
+  dom.btnViewResults.classList.toggle('active', isResults);
+  dom.btnViewChat.setAttribute('aria-selected', String(!isResults));
+  dom.btnViewResults.setAttribute('aria-selected', String(isResults));
+
+  if (isResults && resultsView) {
+    resultsView.show();
+  }
+}
 
 function formatNow() {
   return new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -89,17 +120,46 @@ function autoResizeTextarea() {
   dom.chatInput.style.height = `${Math.min(dom.chatInput.scrollHeight, 180)}px`;
 }
 
+async function syncActiveWorkspace() {
+  const session = getActiveSession();
+  if (!session || session.id === 'session-welcome') {
+    setWorkspaceFiles([]);
+    return;
+  }
+  try {
+    const ws = await getWorkspace(session.id);
+    setWorkspaceFiles(ws?.files || []);
+  } catch {
+    setWorkspaceFiles([]);
+  }
+}
+
 function renderAll() {
   renderSessions(dom.sessionList, state, {
     onSelect: (id) => {
       selectSession(id);
       dom.leftSidebarWrapper.classList.remove('is-open');
+      syncActiveWorkspace();
     },
-    onDelete: (id) => deleteSession(id),
+    onDelete: (id) => {
+      deleteSession(id);
+      deleteWorkspace(id).catch(() => {});
+      syncActiveWorkspace();
+    },
   });
 
   renderFolderView(dom.folderContent, state, {
     onClear: () => clearOpenedFolder(),
+    onDeleteFile: async (fileName) => {
+      const session = getActiveSession();
+      if (!session) return;
+      try {
+        await deleteWorkspaceFile(session.id, fileName);
+        await syncActiveWorkspace();
+      } catch {
+        setFolderError(`Datei „${fileName}“ konnte nicht gelöscht werden.`);
+      }
+    },
   });
 
   renderMessages(
@@ -133,6 +193,20 @@ function renderAll() {
     : 'Rechte Sidebar ausklappen';
 }
 
+function updateUrlPresetsForMode() {
+  const mode = dom.perkModeExternal.checked ? 'external' : 'local';
+  const items = dom.perkUrlDropdown.querySelectorAll('li');
+
+  for (const li of items) {
+    const btn = li.querySelector('button[data-mode]');
+    if (!btn) {
+      li.classList.add('d-none'); // Hide divider when filtered
+      continue;
+    }
+    li.classList.toggle('d-none', btn.dataset.mode !== mode);
+  }
+}
+
 function openPerkModal(perk = null) {
   dom.perkForm.reset();
   dom.perkApiKey.type = 'password';
@@ -141,45 +215,67 @@ function openPerkModal(perk = null) {
   dom.perkModelHint.textContent = '';
 
   if (perk) {
-    dom.perkModalLabel.textContent = 'Perk / Preset bearbeiten';
+    dom.perkModalLabel.textContent = 'Preset bearbeiten';
     dom.perkId.value = perk.id;
     dom.perkName.value = perk.name || '';
-    dom.perkWorkdir.value = perk.workdir || '';
     dom.perkUrl.value = perk.url || '';
     dom.perkModel.value = perk.model || '';
     dom.perkCriticModel.value = perk.criticModel || '';
+    dom.perkCriticUrl.value = perk.criticUrl || '';
+    dom.perkCriticApiKey.value = perk.criticApiKey || '';
+    dom.perkCriticMode.value = perk.criticMode || 'inherit';
     dom.perkApiKey.value = perk.apiKey || '';
     dom.perkModeLocal.checked = perk.mode !== 'external';
     dom.perkModeExternal.checked = perk.mode === 'external';
     dom.btnDeletePerk.classList.remove('d-none');
   } else {
-    dom.perkModalLabel.textContent = 'Neues Perk / Preset erstellen';
+    dom.perkModalLabel.textContent = 'Preset hinzufügen';
     dom.perkId.value = '';
+    dom.perkCriticMode.value = 'inherit';
     dom.perkModeLocal.checked = true;
     dom.btnDeletePerk.classList.add('d-none');
   }
 
+  updateUrlPresetsForMode();
   perkModal.show();
 }
 
 async function sendHarnessReply(userText, attachments) {
   const activePerk = getActivePerk();
+  const session = getActiveSession();
   const workdir = (state.openedFolder && (state.openedFolder.path || state.openedFolder.name))
     || (activePerk && activePerk.workdir)
     || '';
 
+  const rawFiles = (attachments || []).map((a) => a.rawFile).filter(Boolean);
+  let serializedFiles = [];
+  if (rawFiles.length > 0) {
+    try {
+      serializedFiles = await serializeFilesForApi(rawFiles);
+    } catch {
+      serializedFiles = [];
+    }
+  }
+
   const payload = {
     message: userText || '(nur Anhänge)',
-    workspace_id: state.activeSessionId || '',
+    workspace_id: session ? session.id : '',
+    session_id: session ? session.id : '',
+    preset_id: activePerk ? activePerk.id : '',
     workdir,
     local_path: (state.openedFolder && state.openedFolder.path) || '',
     endpoint: activePerk && activePerk.url ? activePerk.url : '',
     api_key: activePerk && activePerk.apiKey ? activePerk.apiKey : '',
     model: activePerk && activePerk.model ? activePerk.model : '',
     critic_model: activePerk && activePerk.criticModel ? activePerk.criticModel : '',
+    critic_url: activePerk && activePerk.criticUrl ? activePerk.criticUrl : '',
+    critic_api_key: activePerk && activePerk.criticApiKey ? activePerk.criticApiKey : '',
+    critic_mode: activePerk && activePerk.criticMode ? activePerk.criticMode : 'inherit',
     mode: activePerk && activePerk.mode ? activePerk.mode : '',
-    preset_id: activePerk && activePerk.presetId ? activePerk.presetId : '',
   };
+  if (serializedFiles.length > 0) {
+    payload.files = serializedFiles;
+  }
 
   try {
     const resp = await fetch('/api/chat', {
@@ -205,6 +301,10 @@ async function sendHarnessReply(userText, attachments) {
       attachments,
       timestamp: formatNow(),
     });
+
+    if (serializedFiles.length > 0) {
+      syncActiveWorkspace();
+    }
   } catch (err) {
     addLLMMessageToActiveSession(
       `#### Backend nicht erreichbar / Fehler\n\`${err.message}\`\n\n> Starte den Server mit \`python harness/server.py\` im Repo-Root.`,
@@ -257,10 +357,12 @@ async function handleSavePerk(event) {
   const saved = await savePerk({
     id: dom.perkId.value || undefined,
     name: dom.perkName.value,
-    workdir: dom.perkWorkdir.value,
     url: dom.perkUrl.value,
     model: dom.perkModel.value,
     criticModel: dom.perkCriticModel.value,
+    criticUrl: dom.perkCriticUrl.value,
+    criticApiKey: dom.perkCriticApiKey.value,
+    criticMode: dom.perkCriticMode.value,
     apiKey: dom.perkApiKey.value,
     mode,
   });
@@ -349,12 +451,83 @@ function buildTreeFromFileList(fileList) {
   return { name: rootName, tree: mapToNodes(rootMap) };
 }
 
-async function handleOpenFolder() {
+async function collectFilesFromDirectoryHandle(dirHandle, prefix = '', depth = 0, maxDepth = 4) {
+  const collected = [];
+  for await (const entry of dirHandle.values()) {
+    const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.kind === 'directory') {
+      if (depth < maxDepth) {
+        const sub = await collectFilesFromDirectoryHandle(entry, relPath, depth + 1, maxDepth);
+        collected.push(...sub);
+      }
+    } else {
+      const file = await entry.getFile();
+      collected.push({ file, relPath });
+    }
+  }
+  return collected;
+}
+
+async function uploadFilesToActiveWorkspace(fileEntries) {
+  const session = getActiveSession();
+  if (!session || !fileEntries || fileEntries.length === 0) return;
+
+  const activePerk = getActivePerk();
   try {
+    await upsertWorkspace({
+      id: session.id,
+      name: session.title || 'Neue Sitzung',
+      preset_id: activePerk ? activePerk.id : undefined,
+    });
+    const rawFiles = fileEntries.map((item) => item.file || item);
+    const serialized = await serializeFilesForApi(rawFiles);
+    if (serialized.length > 0) {
+      await uploadWorkspaceFiles(session.id, serialized);
+      await syncActiveWorkspace();
+    }
+  } catch {
+    // Backend workspace API might not be active yet; local tree still renders
+  }
+}
+
+async function loadAvailableModels() {
+  const url = (dom.perkUrl.value || '').trim();
+  const presetId = dom.perkId.value || '';
+  const params = new URLSearchParams();
+  if (url) params.set('url', url);
+  if (presetId) params.set('preset_id', presetId);
+
+  dom.btnLoadModels.disabled = true;
+  dom.perkModelHint.textContent = 'Lade Modelle …';
+  try {
+    const resp = await fetch(`/api/models?${params.toString()}`);
+    const data = await resp.json();
+    if (!resp.ok || data.error) {
+      throw new Error(data.error || `HTTP ${resp.status}`);
+    }
+    dom.perkModelOptions.innerHTML = '';
+    for (const m of (data.models || []).slice(0, 200)) {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.label = m.name || m.id;
+      dom.perkModelOptions.appendChild(opt);
+    }
+    dom.perkModelHint.textContent = `${data.count} Modelle geladen – tippen oder aus der Liste wählen.`;
+  } catch (err) {
+    dom.perkModelHint.textContent = `Modelle konnten nicht geladen werden: ${err.message}`;
+  } finally {
+    dom.btnLoadModels.disabled = false;
+  }
+}
+
+async function handleOpenFolder() {
+  // Preferred: native OS folder dialog via the local backend (read-only linked workspace).
+  try {
+    const session = getActiveSession();
     const resp = await fetch('/api/pick-folder', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ workspace_id: state.activeSessionId || '' }),
+      body: JSON.stringify({ workspace_id: session ? session.id : '' }),
     });
     const data = await resp.json();
     if (!resp.ok || data.error) {
@@ -365,8 +538,27 @@ async function handleOpenFolder() {
     }
     const tree = (data.files || []).map((f) => ({ name: f.name, kind: 'file' }));
     setOpenedFolder({ name: data.name || data.path, path: data.path, tree });
-  } catch (err) {
-    setFolderError(`Ordner konnte nicht geöffnet werden (${err.message}). Läuft python harness/server.py?`);
+    await syncActiveWorkspace();
+    return;
+  } catch {
+    // Fall back to browser directory picker (e.g. server not reachable).
+  }
+
+  if (typeof window.showDirectoryPicker === 'function') {
+    try {
+      const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+      const tree = await readDirectoryHandle(dirHandle);
+      setOpenedFolder({ name: dirHandle.name, tree });
+      const files = await collectFilesFromDirectoryHandle(dirHandle);
+      await uploadFilesToActiveWorkspace(files);
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        return; // Benutzer hat die Auswahl abgebrochen
+      }
+      setFolderError('Der Ordner konnte nicht geöffnet werden. Bitte Berechtigungen prüfen.');
+    }
+  } else {
+    dom.hiddenFolderInput.click();
   }
 }
 
@@ -422,40 +614,21 @@ function exportActiveSessionAsMarkdown() {
   URL.revokeObjectURL(url);
 }
 
-async function loadAvailableModels() {
-  const url = (dom.perkUrl.value || '').trim();
-  const presetId = dom.perkId.value || '';
-  const params = new URLSearchParams();
-  if (url) params.set('url', url);
-  if (presetId) params.set('preset_id', presetId);
-
-  dom.btnLoadModels.disabled = true;
-  dom.perkModelHint.textContent = 'Lade Modelle …';
-  try {
-    const resp = await fetch(`/api/models?${params.toString()}`);
-    const data = await resp.json();
-    if (!resp.ok || data.error) {
-      throw new Error(data.error || `HTTP ${resp.status}`);
-    }
-    dom.perkModelOptions.innerHTML = '';
-    for (const m of data.models || []) {
-      const opt = document.createElement('option');
-      opt.value = m.id;
-      opt.label = m.name || m.id;
-      dom.perkModelOptions.appendChild(opt);
-    }
-    dom.perkModelHint.textContent = `${data.count} Modelle geladen – tippen oder aus der Liste wählen.`;
-  } catch (err) {
-    dom.perkModelHint.textContent = `Modelle konnten nicht geladen werden: ${err.message}`;
-  } finally {
-    dom.btnLoadModels.disabled = false;
-  }
-}
-
 function bindEvents() {
   dom.btnExportChat.addEventListener('click', exportActiveSessionAsMarkdown);
+
+  dom.btnViewChat.addEventListener('click', () => switchView('chat'));
+  dom.btnViewResults.addEventListener('click', () => switchView('results'));
+
   dom.btnNewSession.addEventListener('click', () => {
-    createSession('Neue Sitzung');
+    const session = createSession('Neue Sitzung');
+    const activePerk = getActivePerk();
+    upsertWorkspace({
+      id: session.id,
+      name: session.title,
+      preset_id: activePerk ? activePerk.id : undefined,
+    }).catch(() => {});
+    setWorkspaceFiles([]);
     dom.leftSidebarWrapper.classList.remove('is-open');
     dom.chatInput.focus();
   });
@@ -470,12 +643,13 @@ function bindEvents() {
 
   dom.btnOpenFolder.addEventListener('click', handleOpenFolder);
 
-  dom.hiddenFolderInput.addEventListener('change', (e) => {
+  dom.hiddenFolderInput.addEventListener('change', async (e) => {
     try {
-      const files = e.target.files;
-      if (!files || files.length === 0) return;
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
       const folder = buildTreeFromFileList(files);
       setOpenedFolder(folder);
+      await uploadFilesToActiveWorkspace(files);
     } catch {
       setFolderError('Der Ordnerinhalt konnte nicht gelesen werden.');
     } finally {
@@ -509,29 +683,18 @@ function bindEvents() {
   dom.btnDeletePerk.addEventListener('click', handleDeletePerk);
   dom.btnLoadModels.addEventListener('click', loadAvailableModels);
 
-  dom.btnPickPerkWorkdir.addEventListener('click', async () => {
-    try {
-      const resp = await fetch('/api/pick-folder', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
-      const data = await resp.json();
-      if (resp.ok && !data.cancelled && data.path) {
-        dom.perkWorkdir.value = data.path;
-      }
-    } catch {
-      // Fallback ignored when backend is offline
-    }
-  });
+  dom.perkModeLocal.addEventListener('change', updateUrlPresetsForMode);
+  dom.perkModeExternal.addEventListener('change', updateUrlPresetsForMode);
 
-  dom.hiddenPerkWorkdirInput.addEventListener('change', (e) => {
-    const files = e.target.files;
-    if (files && files.length > 0) {
-      const rootName = (files[0].webkitRelativePath || '').split('/')[0];
-      if (rootName) dom.perkWorkdir.value = rootName;
+  dom.perkUrlDropdown.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-url]');
+    if (!btn) return;
+    dom.perkUrl.value = btn.dataset.url;
+    if (btn.dataset.mode === 'external') {
+      dom.perkModeExternal.checked = true;
+    } else {
+      dom.perkModeLocal.checked = true;
     }
-    e.target.value = '';
   });
 
   dom.btnToggleApiKey.addEventListener('click', () => {
@@ -551,6 +714,8 @@ async function init() {
   subscribe(renderAll);
   bindEvents();
 
+  resultsView = initResultsView();
+
   try {
     const perks = await getAllPerks();
     setPerks(perks);
@@ -558,6 +723,8 @@ async function init() {
     console.error('IndexedDB konnte nicht geladen werden:', err);
     renderAll();
   }
+
+  syncActiveWorkspace();
 }
 
 init();

@@ -168,6 +168,9 @@ def init_db() -> None:
                 url TEXT NOT NULL DEFAULT '',
                 model TEXT NOT NULL DEFAULT '',
                 critic_model TEXT NOT NULL DEFAULT '',
+                critic_url TEXT NOT NULL DEFAULT '',
+                critic_api_key TEXT NOT NULL DEFAULT '',
+                critic_mode TEXT NOT NULL DEFAULT 'inherit',
                 api_key TEXT NOT NULL DEFAULT '',
                 workdir TEXT NOT NULL DEFAULT '',
                 mode TEXT NOT NULL DEFAULT 'local',
@@ -213,11 +216,21 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_workspaces_updated ON workspaces(updated_at DESC);
             """
         )
+        # Lightweight in-place migration for existing databases.
+        existing_cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(presets)")}
+        for col, ddl in (
+            ("critic_url", "TEXT NOT NULL DEFAULT ''"),
+            ("critic_api_key", "TEXT NOT NULL DEFAULT ''"),
+            ("critic_mode", "TEXT NOT NULL DEFAULT 'inherit'"),
+        ):
+            if col not in existing_cols:
+                conn.execute(f"ALTER TABLE presets ADD COLUMN {col} {ddl}")
 
 
 def _public_preset(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
     d = dict(row)
     raw_key = str(d.pop("api_key", "") or "")
+    raw_critic_key = str(d.pop("critic_api_key", "") or "")
     return {
         "id": d["id"],
         "name": d["name"],
@@ -225,12 +238,16 @@ def _public_preset(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
         "url": d["url"],
         "model": d["model"],
         "critic_model": d["critic_model"],
+        "critic_url": d.get("critic_url", ""),
+        "critic_mode": d.get("critic_mode", "inherit"),
         "workdir": d["workdir"],
         "mode": d["mode"],
         "web_search": bool(d["web_search"]),
         "is_default": bool(d["is_default"]),
         "has_api_key": bool(raw_key),
         "api_key_masked": mask_secret(raw_key),
+        "has_critic_api_key": bool(raw_critic_key),
+        "critic_api_key_masked": mask_secret(raw_critic_key),
         "updated_at": int(d["updated_at"]),
     }
 
@@ -253,10 +270,15 @@ def apply_preset_template(template_id: str, overrides: dict[str, Any] | None = N
         "url": match["url"],
         "model": match["model"],
         "critic_model": match["critic_model"],
+        "critic_url": match.get("critic_url", ""),
+        "critic_mode": match.get("critic_mode", "inherit"),
         "mode": match["mode"],
     }
     if overrides:
-        for k in ("name", "model", "critic_model", "api_key", "apiKey", "workdir", "web_search", "is_default"):
+        for k in (
+            "name", "model", "critic_model", "critic_url", "critic_mode",
+            "api_key", "apiKey", "critic_api_key", "workdir", "web_search", "is_default",
+        ):
             if k in overrides and overrides[k] is not None:
                 payload[k] = overrides[k]
     return save_preset(payload)
@@ -305,6 +327,10 @@ def save_preset(payload: dict[str, Any]) -> dict[str, Any]:
     url = str(payload.get("url") or "").strip()
     model = str(payload.get("model") or "").strip()
     critic_model = str(payload.get("critic_model") or "").strip()
+    critic_url = str(payload.get("critic_url") or "").strip()
+    critic_mode = str(payload.get("critic_mode") or "inherit").strip().lower()
+    if critic_mode not in {"inherit", "local", "external"}:
+        critic_mode = "inherit"
     workdir = str(payload.get("workdir") or "").strip()
     mode = "external" if str(payload.get("mode") or "").strip().lower() == "external" else "local"
     web_search = 1 if payload.get("web_search") else 0
@@ -317,8 +343,15 @@ def save_preset(payload: dict[str, Any]) -> dict[str, Any]:
         incoming_key = payload.get("apiKey")
     clear_key = bool(payload.get("clear_api_key", False))
 
+    incoming_critic_key = payload.get("critic_api_key")
+    if incoming_critic_key is None:
+        incoming_critic_key = payload.get("criticApiKey")
+    clear_critic_key = bool(payload.get("clear_critic_api_key", False))
+
     with _DB_LOCK, _connect() as conn:
-        existing = conn.execute("SELECT api_key FROM presets WHERE id = ?", (pid,)).fetchone()
+        existing = conn.execute(
+            "SELECT api_key, critic_api_key FROM presets WHERE id = ?", (pid,)
+        ).fetchone()
         if clear_key:
             api_key = ""
         elif incoming_key is not None and str(incoming_key).strip():
@@ -328,21 +361,34 @@ def save_preset(payload: dict[str, Any]) -> dict[str, Any]:
         else:
             api_key = ""
 
+        if clear_critic_key:
+            critic_api_key = ""
+        elif incoming_critic_key is not None and str(incoming_critic_key).strip():
+            critic_api_key = str(incoming_critic_key).strip()
+        elif existing is not None:
+            critic_api_key = str(existing["critic_api_key"] or "")
+        else:
+            critic_api_key = ""
+
         if is_default:
             conn.execute("UPDATE presets SET is_default = 0 WHERE id != ?", (pid,))
 
         conn.execute(
             """
             INSERT INTO presets (
-                id, name, provider, url, model, critic_model, api_key,
+                id, name, provider, url, model, critic_model,
+                critic_url, critic_api_key, critic_mode, api_key,
                 workdir, mode, web_search, is_default, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 provider = excluded.provider,
                 url = excluded.url,
                 model = excluded.model,
                 critic_model = excluded.critic_model,
+                critic_url = excluded.critic_url,
+                critic_api_key = excluded.critic_api_key,
+                critic_mode = excluded.critic_mode,
                 api_key = excluded.api_key,
                 workdir = excluded.workdir,
                 mode = excluded.mode,
@@ -351,7 +397,8 @@ def save_preset(payload: dict[str, Any]) -> dict[str, Any]:
                 updated_at = excluded.updated_at
             """,
             (
-                pid, name, provider, url, model, critic_model, api_key,
+                pid, name, provider, url, model, critic_model,
+                critic_url, critic_api_key, critic_mode, api_key,
                 workdir, mode, web_search, is_default, now_ms,
             ),
         )

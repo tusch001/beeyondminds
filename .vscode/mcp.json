@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "beeyondminds-harness": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["${workspaceFolder}/harness/mcp_server.py"]
+    }
+  }
+}
