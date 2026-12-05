@@ -1,0 +1,14 @@
+# EXAMPLE mission (hackathon UC3, bonus) – generative task on the same core.
+name: uc3_customer_emails
+data_dir: "data/Case 2 Agent Harness - Datensätze für die Teams/UC3_customer_emails"
+goal: "Draft compliant customer reply e-mails and route risky cases to a human."
+scope:
+  in:  ["case notes, customer master, order status system, communication guidelines"]
+  out: ["sending e-mails"]
+tasks_file: uc3_tasks.csv
+items:
+  T3-1: {file: uc3_case_notes.csv, id_column: case_id, batch_size: 5}
+rules:
+  - "Output per case in details: email_draft, language, guideline_check (pass/fail + rule IDs), route_to_human (bool + reason)."
+  - "Where guideline versions conflict, state which version was applied and why."
+open_questions: []

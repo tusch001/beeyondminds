@@ -1,0 +1,15 @@
+# EXAMPLE mission (hackathon UC2) – same core as UC1, only this file differs.
+name: uc2_service_reports
+data_dir: "data/Case 2 Agent Harness - Datensätze für die Teams/UC2_service_reports"
+goal: "Classify workshop reports against the defect catalog and check warranty and field campaign eligibility."
+scope:
+  in:  ["workshop reports, vehicle master, defect catalog, warranty policy, field campaigns, severity overrides"]
+  out: ["repair recommendations", "cost estimates"]
+tasks_file: uc2_tasks.csv
+items:
+  T2-1: {file: uc2_workshop_reports.csv, id_column: report_id, batch_size: 10}
+  T2-3: {file: uc2_workshop_reports.csv, id_column: report_id, batch_size: 10}
+rules:
+  - "Respect the rule/catalog version valid on the record date."
+  - "Safety-relevant cases are always escalated."
+open_questions: []

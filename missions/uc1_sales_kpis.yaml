@@ -1,0 +1,14 @@
+# EXAMPLE mission (hackathon UC1) – shows that only this file changes per topic.
+name: uc1_sales_kpis
+data_dir: "data/Case 2 Agent Harness - Datensätze für die Teams/UC1_sales_kpis"
+goal: "Answer business questions from linked sales tables reliably, despite conflicting KPI definitions."
+scope:
+  in:  ["orders, invoices, registrations, plan, FX, dealer master, KPI glossary"]
+  out: ["forecasting", "data outside the given files"]
+tasks_file: uc1_tasks.csv
+items:
+  T1-1: {file: uc1_questions.csv, id_column: question_id, batch_size: 5}
+rules:
+  - "Every answer states the KPI definition, data source and filters used."
+  - "Never silently pick between contradicting definitions – show the impact of each and recommend one."
+open_questions: []

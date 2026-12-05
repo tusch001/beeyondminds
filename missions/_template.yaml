@@ -1,0 +1,33 @@
+# MISSION TEMPLATE – the ONLY file you write for a new topic.
+# Copy to missions/<name>.yaml and fill in. Everything else (core rules, prompts, checks, report) stays the same.
+# Minimum: name + data_dir + goal. Without tasks, the goal is treated as a single task.
+
+name: my_topic                        # used as run prefix and in results.json
+data_dir: "data/<folder>"             # any folder with CSV / JSON / TXT / MD files
+
+goal: "What should be achieved, in one or two sentences."
+scope:
+  in:  ["what is included"]
+  out: ["what is explicitly NOT part of the job"]
+
+# Tasks: EITHER inline ...
+tasks:
+  - id: T1
+    task: "What to do."
+    acceptance_criteria: "How a human checks that it is done correctly."
+    items:                            # optional: process the task per record (e.g. per question, report, case)
+      file: "<file>.csv"
+      id_column: "<id column>"
+      batch_size: 10
+# ... OR from a file with columns task_id, task, acceptance_criteria:
+# tasks_file: "<tasks>.csv"
+# items: {T1: {file: ..., id_column: ..., batch_size: ...}}
+
+rules:                                # mission-specific must / must-never (appended to harness/rules.md)
+  - "..."
+
+open_questions: []                    # known ambiguities a human should decide
+
+# Optional overrides – defaults come from the core
+# models: {explore: cheap, solve: default, critic: strong_other_family}
+# checks: {skip: [], pii: true, injection_scan: true}
