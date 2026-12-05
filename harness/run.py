@@ -436,7 +436,7 @@ def _solve_item(
     answer["task_id"] = task["id"]
     answer["_question"] = _extract_item_question(task, item)
     answer["_context_used"] = context_str
-    answer["_injections_neutralized"] = _dedup_str(item_injections + [f"context: {x}" for x in ctx_injections])
+    answer["_injections_neutralized"] = _dedup_str(item_injections)
     return answer, computations, searches
 
 
@@ -1211,3 +1211,7 @@ def main() -> None:
                 print("Sources:", ", ".join(it["sources"]))
             if it.get("contra"):
                 print("Checks / Contra:", " | ".join(it["contra"]))
+
+
+if __name__ == "__main__":
+    main()
