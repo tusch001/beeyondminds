@@ -44,14 +44,24 @@ export const state = {
               detail: 'Harness-UI geladen',
             },
             {
-              type: 'text',
-              content:
-                'Willkommen! Jede Nachricht im Verlauf ist ein flexibles <li>-Element und kann Text, Code-Blöcke, Anhänge oder Status-Hinweise kombinieren.',
-            },
-            {
-              type: 'code',
-              language: 'json',
-              content: '{\n  "status": "verified",\n  "mode": "modular-ui",\n  "storage": "IndexedDB"\n}',
+              type: 'markdown',
+              content: [
+                '### Willkommen im Agent Workspace',
+                'Jede LLM-Antwort wird automatisch aus einem **Markdown-String** sauber formatiert:',
+                '- **Fett**, *Kursiv*, ~~Durchgestrichen~~ und `Inline-Code`',
+                '- Strukturierte **Listen**, Zitate & Tabellen',
+                '- **Code-Blöcke** mit Sprach-Label und Kopier-Button',
+                '',
+                '> Tipp: Öffne links einen Arbeitsordner oder wähle rechts ein Perk/Preset aus.',
+                '',
+                '```json',
+                '{',
+                '  "status": "verified",',
+                '  "formatter": "markdown-dom",',
+                '  "storage": "IndexedDB"',
+                '}',
+                '```',
+              ].join('\n'),
             },
           ],
         },
@@ -127,7 +137,7 @@ export function addMessageToActiveSession(message) {
 
   // Auto-title session from first user message
   if (message.role === 'user' && session.title === 'Neue Sitzung') {
-    const textBlock = message.blocks.find((b) => b.type === 'text');
+    const textBlock = message.blocks.find((b) => b.type === 'text' || b.type === 'markdown');
     if (textBlock && textBlock.content.trim()) {
       const clean = textBlock.content.trim();
       session.title = clean.length > 34 ? `${clean.slice(0, 34)}…` : clean;
@@ -135,6 +145,32 @@ export function addMessageToActiveSession(message) {
   }
 
   notify();
+}
+
+/**
+ * Convenience helper: takes a raw string from an LLM and appends it
+ * as a formatted assistant message to the active chat session.
+ * @param {string} llmString
+ * @param {{ status?: object, attachments?: Array<object>, timestamp?: string }} [options]
+ */
+export function addLLMMessageToActiveSession(llmString, options = {}) {
+  const blocks = [];
+  if (options.status) {
+    blocks.push({ type: 'status', ...options.status });
+  }
+  blocks.push({ type: 'markdown', content: String(llmString || '') });
+  if (options.attachments && options.attachments.length > 0) {
+    blocks.push({ type: 'attachments', files: options.attachments });
+  }
+
+  addMessageToActiveSession({
+    id: crypto.randomUUID(),
+    role: 'assistant',
+    timestamp:
+      options.timestamp ||
+      new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
+    blocks,
+  });
 }
 
 export function setPerks(perks) {

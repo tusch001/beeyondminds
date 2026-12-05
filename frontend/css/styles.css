@@ -241,7 +241,7 @@ body {
 .sidebar-edge-toggle {
   position: absolute;
   top: 50%;
-  right: -14px;
+  right: -28px;
   transform: translateY(-50%);
   width: 28px;
   height: 54px;
@@ -268,24 +268,16 @@ body {
   transition: transform 0.24s ease;
 }
 
-.sidebar-left-wrapper.is-collapsed .sidebar-edge-toggle {
-  right: -28px;
-}
-
 .sidebar-left-wrapper.is-collapsed .sidebar-edge-toggle i {
   transform: rotate(180deg);
 }
 
 .sidebar-edge-toggle-right {
   right: auto;
-  left: -14px;
+  left: -28px;
   border-radius: 12px 0 0 12px;
   border-left: 1px solid var(--color-border);
   border-right: 0;
-}
-
-.sidebar-right-wrapper.is-collapsed .sidebar-edge-toggle-right {
-  left: -28px;
 }
 
 .sidebar-right-wrapper.is-collapsed .sidebar-edge-toggle-right i {
@@ -508,6 +500,108 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+}
+
+/* ==========================================================================
+   Formatted LLM Markdown Output
+   ========================================================================== */
+.md-content {
+  color: var(--color-text);
+  line-height: 1.65;
+}
+
+.md-paragraph {
+  margin: 0;
+}
+
+.md-heading {
+  margin: 0.35rem 0 0.1rem;
+  font-weight: 600;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.md-h1 { font-size: 1.25rem; }
+.md-h2 { font-size: 1.12rem; }
+.md-h3 { font-size: 1.02rem; }
+.md-h4 { font-size: 0.95rem; color: #ddd6fe; }
+
+.md-list {
+  margin: 0;
+  padding-left: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.md-list li::marker {
+  color: var(--color-accent-light);
+}
+
+.md-inline-code {
+  background-color: rgba(139, 92, 246, 0.16);
+  border: 1px solid rgba(167, 139, 250, 0.25);
+  color: #e9d5ff;
+  padding: 0.1rem 0.42rem;
+  border-radius: 6px;
+  font-size: 0.85em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.md-blockquote {
+  margin: 0.2rem 0;
+  padding: 0.55rem 0.9rem;
+  border-left: 3px solid var(--color-accent-light);
+  background: rgba(139, 92, 246, 0.1);
+  border-radius: 0 10px 10px 0;
+  color: #ddd6fe;
+  font-size: 0.92rem;
+}
+
+.md-hr {
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  margin: 0.4rem 0;
+}
+
+.md-link {
+  color: var(--color-accent-light);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.md-link:hover {
+  color: #ddd6fe;
+}
+
+.md-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: rgba(12, 10, 26, 0.65);
+}
+
+.md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.md-table th,
+.md-table td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.md-table th {
+  background: rgba(139, 92, 246, 0.14);
+  color: #ede9fe;
+  font-weight: 600;
+}
+
+.md-table tr:last-child td {
+  border-bottom: 0;
 }
 
 /* ==========================================================================

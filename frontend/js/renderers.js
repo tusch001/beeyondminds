@@ -1,3 +1,4 @@
+import { renderLLMString } from './markdown.js';
 import { FILE_TYPES, getActivePerk, getActiveSession } from './state.js';
 
 function escapeHtml(str = '') {
@@ -21,6 +22,10 @@ function formatFileSize(bytes) {
  * Easily extensible: register a new block type by adding a key here.
  */
 export const MESSAGE_BLOCK_RENDERERS = {
+  markdown(block) {
+    return renderLLMString(block.content || '');
+  },
+
   text(block) {
     const p = document.createElement('p');
     p.className = 'mb-0';

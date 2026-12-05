@@ -111,6 +111,15 @@
 
         <div class="d-flex align-items-center gap-2">
           <button
+            id="btn-export-chat"
+            class="btn btn-sm btn-surface d-flex align-items-center gap-1"
+            type="button"
+            title="Chat als Markdown (.md) exportieren"
+          >
+            <i class="bi bi-download"></i>
+            <span class="d-none d-sm-inline">Export</span>
+          </button>
+          <button
             id="btn-open-settings"
             class="btn btn-sm btn-icon"
             type="button"
@@ -207,14 +216,14 @@
         <div class="sidebar-header d-flex align-items-center justify-content-between p-3 border-bottom">
           <span class="fw-semibold d-flex align-items-center gap-2">
             <i class="bi bi-sliders text-accent"></i>
-            <span>Perks / Presets</span>
+            <span>Presets</span>
           </span>
           <div class="d-flex align-items-center gap-1">
             <button
               id="btn-add-perk"
               class="btn btn-sm btn-primary d-flex align-items-center gap-1"
               type="button"
-              title="Neues Perk/Preset hinzufügen"
+              title="Neues Preset hinzufügen"
             >
               <i class="bi bi-plus-lg"></i>
               <span>Neu</span>
@@ -297,11 +306,28 @@
 
           <div>
             <label for="perk-workdir" class="form-label small fw-medium">Arbeitsordner</label>
+            <div class="input-group">
+              <input
+                type="text"
+                class="form-control"
+                id="perk-workdir"
+                placeholder="z. B. C:\Users\Julia\Documents\Case2\beeyondminds"
+              />
+              <button
+                id="btn-pick-perk-workdir"
+                class="btn btn-outline-secondary"
+                type="button"
+                title="Ordner im Datei-Explorer auswählen"
+              >
+                <i class="bi bi-folder2-open"></i>
+              </button>
+            </div>
             <input
-              type="text"
-              class="form-control"
-              id="perk-workdir"
-              placeholder="z. B. C:\Users\Julia\Documents\Case2\beeyondminds"
+              id="hidden-perk-workdir-input"
+              type="file"
+              class="d-none"
+              webkitdirectory
+              directory
             />
           </div>
 

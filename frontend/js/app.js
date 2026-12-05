@@ -8,6 +8,7 @@ import {
   renderSessions,
 } from './renderers.js';
 import {
+  addLLMMessageToActiveSession,
   addMessageToActiveSession,
   addPendingAttachments,
   clearOpenedFolder,
@@ -15,6 +16,7 @@ import {
   createSession,
   deleteSession,
   getActivePerk,
+  getActiveSession,
   removePendingAttachment,
   selectPerk,
   selectSession,
@@ -38,6 +40,7 @@ const dom = {
   btnToggleLeft: document.getElementById('btn-toggle-left'),
   btnCollapseLeft: document.getElementById('btn-collapse-left'),
   btnCollapseRight: document.getElementById('btn-collapse-right'),
+  btnExportChat: document.getElementById('btn-export-chat'),
   btnOpenFolder: document.getElementById('btn-open-folder'),
   hiddenFolderInput: document.getElementById('hidden-folder-input'),
   folderContent: document.getElementById('folder-content'),
@@ -59,6 +62,8 @@ const dom = {
   perkId: document.getElementById('perk-id'),
   perkName: document.getElementById('perk-name'),
   perkWorkdir: document.getElementById('perk-workdir'),
+  btnPickPerkWorkdir: document.getElementById('btn-pick-perk-workdir'),
+  hiddenPerkWorkdirInput: document.getElementById('hidden-perk-workdir-input'),
   perkUrl: document.getElementById('perk-url'),
   perkApiKey: document.getElementById('perk-apikey'),
   btnToggleApiKey: document.getElementById('btn-toggle-apikey'),
@@ -148,37 +153,27 @@ function openPerkModal(perk = null) {
   perkModal.show();
 }
 
-function buildSimulatedReply(userText, attachments) {
+function sendSimulatedLLMReply(userText, attachments) {
   const activePerk = getActivePerk();
-  const blocks = [];
+  const llmResponse = [
+    `#### Antwort auf deine Anfrage`,
+    `Ich habe deine Eingabe **„${userText || '(nur Anhänge)'}“** verarbeitet.`,
+    '',
+    `- **Aktives Preset:** \`${activePerk ? activePerk.name : 'Demo-Modus'}\``,
+    `- **Anhänge:** ${attachments.length}`,
+  ].join('\n');
 
-  blocks.push({
-    type: 'status',
-    variant: 'info',
-    label: activePerk ? activePerk.name : 'Demo-Modus',
-    detail: activePerk
-      ? `${activePerk.mode === 'local' ? 'Lokal' : 'Extern'} · ${activePerk.url}`
-      : 'Kein Preset ausgewählt',
-  });
-
-  blocks.push({
-    type: 'text',
-    content: `Eingabe empfangen: „${userText || '(nur Anhänge)'}“`,
-  });
-
-  if (attachments.length > 0) {
-    blocks.push({
-      type: 'attachments',
-      files: attachments,
-    });
-  }
-
-  return {
-    id: crypto.randomUUID(),
-    role: 'assistant',
+  addLLMMessageToActiveSession(llmResponse, {
+    status: {
+      variant: 'info',
+      label: activePerk ? activePerk.name : 'Demo-Modus',
+      detail: activePerk
+        ? `${activePerk.mode === 'local' ? 'Lokal' : 'Extern'} · ${activePerk.url}`
+        : 'Kein Preset ausgewählt',
+    },
+    attachments,
     timestamp: formatNow(),
-    blocks,
-  };
+  });
 }
 
 function handleSendMessage(event) {
@@ -207,9 +202,9 @@ function handleSendMessage(event) {
   autoResizeTextarea();
   clearPendingAttachments();
 
-  // Lightweight demo reply to show dynamic <li> blocks
+  // Lightweight demo reply to show formatted LLM output
   setTimeout(() => {
-    addMessageToActiveSession(buildSimulatedReply(text, attachments));
+    sendSimulatedLLMReply(text, attachments);
   }, 220);
 }
 
@@ -327,7 +322,60 @@ async function handleOpenFolder() {
   }
 }
 
+function exportActiveSessionAsMarkdown() {
+  const session = getActiveSession();
+  if (!session) return;
+
+  const lines = [
+    `# ${session.title || 'Chat-Export'}`,
+    '',
+    `_Exportiert am ${new Date().toLocaleString('de-DE')}_`,
+    '',
+    '---',
+    '',
+  ];
+
+  for (const msg of session.messages || []) {
+    const author = msg.role === 'user' ? 'Du' : 'Assistent';
+    const time = msg.timestamp ? ` (${msg.timestamp})` : '';
+    lines.push(`## ${author}${time}`, '');
+
+    for (const block of msg.blocks || []) {
+      if (block.type === 'status') {
+        const detail = block.detail ? ` – ${block.detail}` : '';
+        lines.push(`> **Status:** ${block.label || ''}${detail}`, '');
+      } else if (block.type === 'markdown' || block.type === 'text') {
+        lines.push(block.content || '', '');
+      } else if (block.type === 'code') {
+        lines.push(`\`\`\`${block.language || ''}`, block.content || '', '```', '');
+      } else if (block.type === 'attachments' && block.files?.length) {
+        lines.push('**Anhänge:**');
+        for (const f of block.files) {
+          lines.push(`- ${f.name}`);
+        }
+        lines.push('');
+      }
+    }
+  }
+
+  const slug = (session.title || 'chat')
+    .toLowerCase()
+    .replace(/[^a-z0-9äöüß]+/gi, '-')
+    .replace(/^-+|-+$/g, '') || 'chat';
+
+  const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${slug}.md`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 function bindEvents() {
+  dom.btnExportChat.addEventListener('click', exportActiveSessionAsMarkdown);
   dom.btnNewSession.addEventListener('click', () => {
     createSession('Neue Sitzung');
     dom.leftSidebarWrapper.classList.remove('is-open');
@@ -381,6 +429,28 @@ function bindEvents() {
   dom.btnAddPerk.addEventListener('click', () => openPerkModal(null));
   dom.perkForm.addEventListener('submit', handleSavePerk);
   dom.btnDeletePerk.addEventListener('click', handleDeletePerk);
+
+  dom.btnPickPerkWorkdir.addEventListener('click', async () => {
+    if (typeof window.showDirectoryPicker === 'function') {
+      try {
+        const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+        dom.perkWorkdir.value = dirHandle.name;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    } else {
+      dom.hiddenPerkWorkdirInput.click();
+    }
+  });
+
+  dom.hiddenPerkWorkdirInput.addEventListener('change', (e) => {
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      const rootName = (files[0].webkitRelativePath || '').split('/')[0];
+      if (rootName) dom.perkWorkdir.value = rootName;
+    }
+    e.target.value = '';
+  });
 
   dom.btnToggleApiKey.addEventListener('click', () => {
     const isPassword = dom.perkApiKey.type === 'password';
