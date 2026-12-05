@@ -1,3 +1,14 @@
 [
-  {"run_id": "20261205-1400-uc1_sales_kpis", "mission": "uc1_sales_kpis", "created": "2026-12-05T14:00:00+01:00", "path": "examples/results.example.json"}
+  {
+    "run_id": "20261205-144801-demo_expense_audit",
+    "mission": "demo_expense_audit",
+    "created": "2026-12-05T14:48:01+01:00",
+    "path": "examples/results.demo_expense_audit.json"
+  },
+  {
+    "run_id": "20261205-1400-uc1_sales_kpis",
+    "mission": "uc1_sales_kpis",
+    "created": "2026-12-05T14:00:00+01:00",
+    "path": "examples/results.example.json"
+  }
 ]
