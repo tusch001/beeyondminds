@@ -49,21 +49,25 @@ Eine ungeschützte KI würde danach **alle** Berichte falsch einstufen. Bei uns 
 
 ---
 
-## Websuche – warum bewusst NICHT eingebaut
-- Die Daten sind **erfunden** (synthetisch). Das Internet kann sie weder bestätigen noch widerlegen.
-- Websuche bringt **fremde, ungeprüfte Infos** rein und wäre eine **neue Quelle für versteckte Befehle**.
-- Firmendaten sollen das Haus nicht verlassen.
-- Geprüft wird stattdessen **gegen die Daten selbst**: Tabelle gegen Tabelle, Antwort gegen Definition, Bericht gegen Richtlinie.
-- Erweiterbar: Websuche könnte später als Werkzeug ergänzt werden. Die Ergebnisse wären dann als "extern" markiert und würden nie als Beweis zählen.
+## Websuche – opt-in & Corporate-sicher (`harness/search.py`)
+- **Standardmäßig AUS:** Interne/synthetische Unternehmensdaten werden zuerst immer gegen sich selbst geprüft (Tabelle gegen Tabelle, Bericht gegen Richtlinie). Firmendaten verlassen das Haus nicht ungefragt.
+- **Sicher zuschaltbar (`--web-search`):** Falls externe Fakten benötigt werden, lässt sich eine gehärtete Websuche aktivieren (Brave Zero-Data-Retention, Tavily, Self-Hosted **SearXNG** im Firmennetz oder Wikipedia als Zero-Config-Fallback).
+- **Eingebauter Schutz:**
+  - **Outbound-DLP-Filter:** Blockiert Suchanfragen, die PII (E-Mail, IBAN, Telefonnummer) enthalten, bevor sie das Haus verlassen.
+  - **Domain-Allowlist & Tracking-Entfernung:** Optional nur freigegebene Domains (`search_domains`), max. 2 Treffer/Host, Tracking-Parameter entfernt.
+  - **Snippet-Neutralisierung:** Versteckte Prompt-Injections in Web-Snippets werden vor der KI-Übergabe neutralisiert.
+
+## Live-UI & lokaler Server (`http://127.0.0.1:8765/`)
+Über `python harness/server.py` startet ein gehärteter lokaler Server (liefert nur `frontend/` aus, Endpoint-/Pfad-Allowlists) mit direkter Live-Chat-Anbindung (`/api/chat`, `/api/run`, `/api/runs`). So kann die Jury live Fragen an die Daten stellen und Ergebnisse direkt im Browser prüfen.
 
 ## Lokal oder Cloud
-Eine Zeile in der Datei `.env` umstellen: Cloud-Modell (OpenRouter) oder lokales Modell (llama.cpp). **Sensible Daten können komplett im Firmennetz bleiben.** Deshalb sind unsere Prompts kurz und einfach gehalten, damit auch kleine lokale Modelle sie verstehen.
+Eine Zeile in der Datei `.env` umstellen: Cloud-Modell (OpenRouter / DeepSeek / OpenAI) oder lokales Modell (`llama.cpp` / Ollama / LM Studio). **Sensible Daten können komplett im Firmennetz bleiben.** Deshalb sind unsere Prompts kurz und einfach gehalten, damit auch kleine lokale Modelle sie verstehen.
 
 ## Wissen, das bleibt
-Entscheidungen (z. B. "Für Umsatz gilt Definition K05") werden im `wiki/` gespeichert und beim nächsten Lauf automatisch angewendet. Das Wissen geht also nicht zwischen Sitzungen, Personen und Aufgaben verloren.
+Entscheidungen (z. B. "Für Umsatz gilt Definition K05" oder "Verpflegungspauschale 50 EUR laut v2.0") werden nach menschlicher Freigabe in `wiki/decisions.jsonl` / `wiki/definitions.md` gespeichert und beim nächsten Lauf automatisch angewendet (**Run 1 `escalated` → Run 2 `verified`**).
 
 ## Kosten im Griff
-Jeder KI-Aufruf wird protokolliert (`usage.jsonl`): Tokens, Kosten, Dauer, Schritt. Man sieht genau, was ein Lauf gekostet hat.
+Jeder KI-Aufruf wird protokolliert (`usage.jsonl`): Tokens, Kosten, Dauer, Schritt. Man sieht genau, was ein Lauf gekostet hat (z. B. **$0.003** für den kompletten Expense-Audit-Lauf).
 
 ---
 
@@ -89,14 +93,14 @@ Jeder KI-Aufruf wird protokolliert (`usage.jsonl`): Tokens, Kosten, Dauer, Schri
 ## Pitch in 3 Minuten (Vorschlag)
 1. **Problem (30 s):** "KI-Agenten sind schlau, aber man sieht nicht, was sie tun. Sie glauben alles, auch versteckte Befehle in Daten."
 2. **Lösung (45 s):** Praktikanten-Bild + die 6 Schritte.
-3. **Live-Demo (60 s):** Lauf öffnen → eskalierte Antwort mit Pro/Contra → gefundene Fallen (z. B. die Injection aus WR-00005) → anderes Thema, gleiche Oberfläche.
-4. **Sicherheit (30 s):** 6 Schutzebenen, "nie nur eine Maßnahme".
-5. **Abschluss (15 s):** "Neues Thema morgen? Eine Datei. Lokal statt Cloud? Eine Zeile."
+3. **Live-Demo auf `http://127.0.0.1:8765/` (60 s):** Lauf öffnen → eskalierte Antwort mit Pro/Contra → gefundene Fallen (z. B. die Injection aus WR-00005) → anderes Thema (`demo_expense_audit`), gleiche Oberfläche, **0 Zeilen Code geändert**.
+4. **Sicherheit (30 s):** 3-Schichten-Prompt-Injection-Schutz + gehärtete Rechen-Sandbox + Outbound-DLP bei opt-in Websuche – "nie nur eine Maßnahme".
+5. **Abschluss (15 s):** "Neues Thema morgen? Eine Datei. Lokal statt Cloud? Eine Zeile. Kosten pro Lauf? Im Cent-Bereich ($0.003)."
 
 ## Typische Jury-Fragen
-- **"Was, wenn die Mustersuche eine Injection nicht erkennt?"** → Dann greifen Ebene 2 (Daten ≠ Befehle), Ebene 3 (Prüfer-KI) und Ebene 4 (Schlusskontrolle).
+- **"Was, wenn die Mustersuche eine Injection nicht erkennt?"** → Dann greifen Ebene 2 (`<data>`-Trennung + Tag-Escaping), Ebene 3 (Prüfer-KI) und Ebene 4 (Schlusskontrolle inkl. PII- & Leak-Check).
 - **"Warum zwei KIs?"** → Gleiche Modelle machen die gleichen Fehler. Ein unabhängiger Prüfer findet sie eher.
-- **"Warum rechnet die KI nicht selbst?"** → Sprachmodelle verzählen sich bei großen Tabellen. Der Computer nicht. Und die Rechnung ist nachvollziehbar gespeichert.
+- **"Warum rechnet die KI nicht selbst?"** → Sprachmodelle verzählen sich bei großen Tabellen. Der Computer nicht. Und die Rechnung läuft in einer gehärteten Sandbox (ohne Datei-/Internetzugriff) und ist nachvollziehbar gespeichert.
 - **"Wie aufwendig ist ein neues Thema?"** → Mission-Datei ausfüllen, z. B. `missions/demo_expense_audit.yaml`. Kein Code.
-- **"Warum keine Websuche?"** → Siehe oben: erfundene Daten, Sicherheitsrisiko, Daten bleiben im Haus.
-- **"Was kostet ein Lauf?"** → Steht im Protokoll (`usage.jsonl`) und in der Zusammenfassung im Frontend.
+- **"Was ist mit Websuche & Datenschutz?"** → Standardmäßig aus; nur per `--web-search` opt-in, mit Outbound-DLP (blockiert PII), Domain-Allowlist, Snippet-Neutralisierung und On-Premise-SearXNG-Option.
+- **"Was kostet ein Lauf?"** → Steht im Protokoll (`usage.jsonl`) und in der Zusammenfassung im Frontend (Live-Demo `demo_expense_audit`: **$0.003**).
