@@ -60,6 +60,42 @@ In VS Code:
 6. Save. The model appears in the Chat model picker.
 7. Repeat **Add Models** for more models/groups (e.g. one group for DeepSeek, one for local).
 
+### Correct `chatLanguageModels.json` example (DeepSeek)
+
+VS Code opens this file after the wizard. The empty `id`, `name` and `url` fields must be filled; `url` is the **full Chat Completions route**, not just the base URL:
+
+```json
+[
+  {
+    "name": "beeyondminds DeepSeek",
+    "vendor": "customendpoint",
+    "apiKey": "${input:chat.lm.secret.6e6cf657}",
+    "apiType": "chat-completions",
+    "models": [
+      {
+        "id": "deepseek-flash",
+        "name": "DeepSeek Flash",
+        "url": "https://api.deepseek.com/v1/chat/completions",
+        "toolCalling": true,
+        "vision": false,
+        "maxInputTokens": 128000,
+        "maxOutputTokens": 16000
+      }
+    ]
+  }
+]
+```
+
+Notes:
+- `id` = exact provider model ID (`deepseek-flash`, `deepseek-chat`, `deepseek-reasoner`).
+- `url` must include `/v1/chat/completions`; a bare base URL may fail or be resolved wrongly.
+- `maxInputTokens + maxOutputTokens` must not exceed the model context window. `128000 + 16000` is a safe conservative setup; for the full 1M window use e.g. `917504 + 131072` after checking the model.
+- `toolCalling: true` is required for agent mode; set `vision: true` only if you actually need image input.
+- Keep the `${input:...}` secret reference; never paste a raw key into the JSON.
+- Restart VS Code if the model does not show up immediately.
+
+For OpenRouter, use `https://openrouter.ai/api/v1/chat/completions`; for Ollama `http://localhost:11434/v1/chat/completions`; for llama.cpp `http://localhost:8080/v1/chat/completions`.
+
 > UI labels vary slightly by VS Code version. If a field is optional (context size, pricing, capabilities), you can leave it empty; the model still works for basic chat.
 >
 > Do **not** put `http://127.0.0.1:8765` here. Port 8765 is the harness API, not an OpenAI chat endpoint.
