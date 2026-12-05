@@ -219,6 +219,48 @@ export function renderPendingAttachments(containerEl, attachments, onRemove) {
   }
 }
 
+export function renderActivePresetInfo(containerEl, perk) {
+  containerEl.innerHTML = '';
+
+  const icon = document.createElement('i');
+  icon.className = 'bi bi-stars';
+
+  if (!perk) {
+    containerEl.classList.add('is-empty');
+    icon.classList.add('text-muted-token');
+    const text = document.createElement('span');
+    text.className = 'text-muted-token';
+    text.textContent = 'Kein Preset aktiv – rechts unter „Presets“ auswählen.';
+    containerEl.append(icon, text);
+    return;
+  }
+
+  containerEl.classList.remove('is-empty');
+  icon.classList.add('text-accent');
+
+  const label = document.createElement('span');
+  label.className = 'preset-info-label';
+  label.textContent = 'Aktives Preset:';
+
+  const name = document.createElement('strong');
+  name.className = 'preset-info-name';
+  name.textContent = perk.name;
+
+  const isLocal = perk.mode === 'local';
+  const modeBadge = document.createElement('span');
+  modeBadge.className = `badge ${isLocal ? 'badge-accent' : 'badge-surface'} preset-info-mode`;
+  modeBadge.innerHTML = `<i class="bi ${isLocal ? 'bi-pc-display' : 'bi-cloud'} me-1"></i>${
+    isLocal ? 'Lokal' : 'Extern'
+  }`;
+
+  const url = document.createElement('span');
+  url.className = 'preset-info-url text-muted-token text-truncate';
+  url.textContent = perk.url || '';
+  url.title = perk.url || '';
+
+  containerEl.append(icon, label, name, modeBadge, url);
+}
+
 export function renderPerks(listEl, indicatorEl, state, { onSelect, onEdit }) {
   listEl.innerHTML = '';
 

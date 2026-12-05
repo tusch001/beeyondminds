@@ -3,30 +3,30 @@
    ========================================================================== */
 :root {
   /* Core Surfaces */
-  --color-bg: #0b0a17;
-  --color-bg-deep: #070611;
-  --color-sidebar: rgba(18, 16, 36, 0.72);
-  --color-surface: rgba(28, 25, 56, 0.58);
-  --color-surface-hover: rgba(46, 40, 88, 0.68);
-  --color-surface-active: rgba(114, 84, 246, 0.24);
-  --color-code-bg: rgba(10, 9, 22, 0.85);
+  --color-bg: #07060f;
+  --color-bg-deep: #04030a;
+  --color-sidebar: rgba(16, 14, 32, 0.86);
+  --color-surface: rgba(32, 29, 64, 0.8);
+  --color-surface-hover: rgba(56, 49, 102, 0.88);
+  --color-surface-active: rgba(124, 92, 246, 0.34);
+  --color-code-bg: rgba(6, 5, 14, 0.94);
 
   /* Borders & Glows */
-  --color-border: rgba(167, 139, 250, 0.16);
-  --color-border-strong: rgba(196, 181, 253, 0.34);
-  --glow-soft: 0 0 24px rgba(124, 92, 255, 0.18);
-  --glow-strong: 0 0 28px rgba(139, 92, 246, 0.35);
+  --color-border: rgba(186, 168, 255, 0.24);
+  --color-border-strong: rgba(214, 203, 255, 0.48);
+  --glow-soft: 0 0 24px rgba(124, 92, 255, 0.2);
+  --glow-strong: 0 0 28px rgba(139, 92, 246, 0.4);
 
   /* Typography */
-  --color-text: #f3f1ff;
-  --color-text-muted: #9e99bd;
+  --color-text: #ffffff;
+  --color-text-muted: #c4bfdc;
 
   /* Brand / Accent */
   --color-accent: #8b5cf6;
-  --color-accent-light: #a78bfa;
+  --color-accent-light: #b9a5ff;
   --color-accent-hover: #7c3aed;
-  --color-accent-subtle: rgba(139, 92, 246, 0.18);
-  --color-danger: #f43f5e;
+  --color-accent-subtle: rgba(139, 92, 246, 0.22);
+  --color-danger: #fb7185;
 
   /* Layout */
   --sidebar-left-width: 272px;
@@ -46,9 +46,9 @@
 body {
   background-color: var(--color-bg);
   background-image:
-    radial-gradient(ellipse 65% 45% at 50% 0%, rgba(124, 92, 255, 0.22), transparent 65%),
-    radial-gradient(ellipse 45% 45% at 8% 12%, rgba(99, 102, 241, 0.2), transparent 60%),
-    radial-gradient(ellipse 45% 45% at 92% 85%, rgba(139, 92, 246, 0.16), transparent 65%);
+    radial-gradient(ellipse 65% 45% at 50% 0%, rgba(124, 92, 255, 0.2), transparent 65%),
+    radial-gradient(ellipse 45% 45% at 8% 12%, rgba(99, 102, 241, 0.16), transparent 60%),
+    radial-gradient(ellipse 45% 45% at 92% 85%, rgba(139, 92, 246, 0.14), transparent 65%);
   background-attachment: fixed;
   color: var(--color-text);
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -456,7 +456,7 @@ body {
 }
 
 .role-assistant .message-bubble {
-  background: rgba(22, 19, 44, 0.52);
+  background: rgba(24, 21, 48, 0.78);
   border: 1px solid var(--color-border);
   backdrop-filter: blur(12px);
   padding: 0.9rem 1.1rem;
@@ -464,9 +464,10 @@ body {
 }
 
 .message-meta {
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   color: var(--color-text-muted);
   padding: 0 0.25rem;
+  font-weight: 500;
 }
 
 /* Dynamic Message Blocks */
@@ -576,6 +577,36 @@ body {
   color: #ddd6fe;
 }
 
+.md-source-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-size: 0.8em;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.md-source-link:hover {
+  background: rgba(139, 92, 246, 0.26);
+  border-color: var(--color-accent-light);
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.md-source-icon {
+  font-size: 0.7em;
+  color: var(--color-accent-light);
+  flex-shrink: 0;
+}
+
 .md-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--color-border);
@@ -657,7 +688,48 @@ body {
 }
 
 .composer-textarea::placeholder {
+  color: #b3adcc;
+  opacity: 1;
+}
+
+/* Active preset info above the composer, right-aligned over the send button */
+.composer-preset-info {
+  color: var(--color-text);
+  font-size: 0.75rem;
+  min-height: 1.1rem;
+  padding: 0 0.35rem;
+  text-align: right;
+  overflow: hidden;
+}
+
+.composer-preset-info.is-empty {
   color: var(--color-text-muted);
+}
+
+.composer-toolbar {
+  min-height: 34px;
+}
+
+.preset-info-label {
+  color: var(--color-text-muted);
+}
+
+.preset-info-name {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.preset-info-mode {
+  font-size: 0.66rem;
+  padding: 0.16rem 0.45rem;
+}
+
+.preset-info-url {
+  max-width: 280px;
+  font-size: 0.72rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .btn-send {
@@ -987,11 +1059,11 @@ body {
 }
 
 .item-answer {
-  background: rgba(12, 10, 26, 0.55);
+  background: rgba(8, 7, 18, 0.82);
   border: 1px solid var(--color-border);
   border-radius: 10px;
   padding: 0.65rem 0.75rem;
-  color: var(--color-text);
+  color: #ffffff;
   line-height: 1.55;
   white-space: pre-wrap;
 }
@@ -1024,6 +1096,26 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+a.source-link {
+  color: #ffffff;
+  text-decoration: none;
+  border-color: rgba(186, 168, 255, 0.4);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+a.source-link:hover,
+a.source-link:focus {
+  background: rgba(139, 92, 246, 0.26);
+  border-color: var(--color-accent-light);
+  color: #ffffff;
+  text-decoration: none;
+}
+
+a.source-link i {
+  font-size: 0.68rem;
+  color: var(--color-accent-light);
 }
 
 /* Generic details renderer */
