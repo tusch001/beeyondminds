@@ -1,10 +1,10 @@
-import { getRun, listRuns } from './results.js';
+import { getRun, listRuns } from './results.js?v=critic-1';
 import {
   renderDecisions,
   renderItems,
   renderSummary,
   renderTraps,
-} from './results-view.js';
+} from './results-view.js?v=critic-1';
 
 /**
  * Wires the results viewer (run picker, summary, items, traps, decisions)

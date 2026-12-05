@@ -43,7 +43,7 @@ import {
   uploadWorkspaceFiles,
   upsertWorkspace,
 } from './workspaces.js';
-import { initResultsView } from './results-controller.js';
+import { initResultsView } from './results-controller.js?v=critic-1';
 
 // DOM references
 const dom = {

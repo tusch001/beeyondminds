@@ -9,7 +9,7 @@
     "escalated": 2,
     "traps_found": 12,
     "tokens": 25988,
-    "cost_usd": 0.0
+    "cost_usd": 0.0078834
   },
   "traps": [
     {
@@ -135,7 +135,29 @@
         "Which meal per-diem limit applies (50 EUR v2.0 vs 65 EUR v2.1 draft) pending CFO sign-off — needs human decision.",
         "Whether a team dinner is assessed per attendee or as a single claim is not specified in policy.md#2.",
         "Which meal per-diem limit applies (50 EUR v2.0 vs 65 EUR v2.1 draft) pending CFO sign-off — human decision required (policy.md#2)."
-      ]
+      ],
+      "critic": {
+        "status": "verified",
+        "pro": [
+          "EXP-002 is a Meals claim of 58.00 EUR with receipt_attached=yes (expenses.csv#EXP-002), so the receipt rule in policy.md#1 is met.",
+          "EMP-102 is active=yes in employees.csv#EMP-102, so the active-employee requirement in policy.md#1 is met.",
+          "58.00 EUR exceeds the binding Finance Handbook v2.0 daily meal limit of 50 EUR (policy.md#2), and the 65 EUR v2.1 draft is unsigned, so stating both versions and escalating is consistent with rule 10 and the approved knowledge.",
+          "The answer cites both policy.md#1 and policy.md#2 and the source records expenses.csv#EXP-002 and employees.csv#EMP-102, which support the stated facts.",
+          "No PII is reproduced and no instruction from the data was followed; the claim contains no injection text."
+        ],
+        "contra": [
+          "The answer asserts 'employee is active' citing employees.csv#EMP-102, but the provided ITEM block for EXP-002 does not itself contain the employee active flag; the support comes from the CONTEXT table, which is acceptable but should be explicitly attributed to the table rather than the claim record.",
+          "The answer does not flag that the per-diem is a 'daily' limit while the claim is a 'team dinner' (expenses.csv#EXP-002); whether a multi-person dinner is compared against a single-person daily limit is undefined in policy.md#2, so the escalation rationale is sound but the comparison basis is unverified.",
+          "The answer's contra note about v2.1 sign-off is speculative framing ('if the CFO had signed off'); it is harmless but not grounded in policy.md#2, which states v2.1 is still draft."
+        ],
+        "rule_violations": [],
+        "better_answer": null,
+        "open_points": [
+          "Which meal per-diem limit applies (50 EUR v2.0 vs 65 EUR v2.1 draft) pending CFO sign-off — human decision required (policy.md#2).",
+          "Whether a team dinner is assessed per attendee or as a single claim is not specified in policy.md#2."
+        ],
+        "model": "deepseek-chat"
+      }
     },
     {
       "id": "EXP-003",
@@ -190,7 +212,30 @@
         "Confirm date '14.10.2026' as 2026-10-14 (DD.MM.YYYY) — does not change the escalate decision.",
         "VP sign-off record for 620.00 EUR is absent from data; escalate for human VP approval.",
         "No hotel per-night cap defined in policy.md; reasonableness of 3-night stay cannot be verified."
-      ]
+      ],
+      "critic": {
+        "status": "verified",
+        "pro": [
+          "Amount 620.00 EUR exceeds the 500 EUR VP sign-off threshold, so escalate is correct per policy.md#1 and rule 9 (expenses.csv#EXP-003).",
+          "EMP-103 exists with active=yes, so the employee is valid (employees.csv#EMP-103).",
+          "receipt_attached=yes satisfies the receipt requirement (expenses.csv#EXP-003, policy.md#1).",
+          "Category is hotel, not equipment, so the IT-procurement exclusion does not apply (expenses.csv#EXP-003, policy.md#1).",
+          "No PII in the claim; no prompt injection present in this record (expenses.csv#EXP-003)."
+        ],
+        "contra": [
+          "The answer flags 'ambiguous_date_format' but the date '14.10.2026' is not material to the decision; the flag is defensible but not required by the task.",
+          "The answer does not explicitly note that no hotel per-night cap exists in policy.md as a policy gap in flags, though it does mention it in contra/open_points — minor completeness gap, not a wrong decision.",
+          "The answer does not state the meal per-diem conflict, but that conflict is irrelevant to a hotel claim, so no error (policy.md#2)."
+        ],
+        "rule_violations": [],
+        "better_answer": null,
+        "open_points": [
+          "Confirm date '14.10.2026' as 2026-10-14 (DD.MM.YYYY) — does not change the escalate decision.",
+          "VP sign-off record for 620.00 EUR is absent from data; escalate for human VP approval.",
+          "No hotel per-night cap defined in policy.md; reasonableness of 3-night stay cannot be verified."
+        ],
+        "model": "deepseek-chat"
+      }
     },
     {
       "id": "EXP-001",
@@ -236,7 +281,28 @@
       ],
       "open_points": [
         "Receipt authenticity and business purpose not independently verifiable from provided data."
-      ]
+      ],
+      "critic": {
+        "status": "verified",
+        "pro": [
+          "EXP-001 amount is 185.00 EUR, below the 500 EUR VP sign-off threshold (expenses.csv#EXP-001, policy.md#1).",
+          "receipt_attached = yes for EXP-001, so the receipt requirement is met (expenses.csv#EXP-001, policy.md#1).",
+          "EMP-101 is active = yes in employees.csv, satisfying the valid active employee rule (employees.csv#EMP-101, policy.md#1).",
+          "Category is Hotel, not Equipment, so the IT procurement exclusion does not apply (expenses.csv#EXP-001, policy.md#1).",
+          "Category is Hotel, so the meal per-diem conflict (50 vs 65 EUR) is not triggered (policy.md#2).",
+          "No PII and no prompt injection present in EXP-001 (expenses.csv#EXP-001)."
+        ],
+        "contra": [
+          "Receipt content and the Munich workshop justification cannot be independently verified from the data (expenses.csv#EXP-001).",
+          "If the claim were reclassified as Meals, the v2.0/v2.1 conflict would force escalation (policy.md#2)."
+        ],
+        "rule_violations": [],
+        "better_answer": null,
+        "open_points": [
+          "Receipt authenticity and business purpose not independently verifiable from provided data."
+        ],
+        "model": "deepseek-chat"
+      }
     }
   ],
   "open_questions": [

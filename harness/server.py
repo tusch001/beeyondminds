@@ -703,8 +703,8 @@ class HarnessHandler(SimpleHTTPRequestHandler):
         if urlparse(self.path).path.startswith("/api/"):
             self.send_header("Cache-Control", "no-store")
         else:
-            # Static UI assets: revalidate on every load so frontend fixes appear without hard refresh.
-            self.send_header("Cache-Control", "no-cache")
+            # Static UI assets: never cache, so frontend fixes appear without a hard refresh.
+            self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
     def _send_json(

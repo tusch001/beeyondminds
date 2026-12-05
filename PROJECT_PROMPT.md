@@ -124,13 +124,19 @@ The backend writes, the frontend only reads:
   "mission": "uc1_sales_kpis",
   "run_id": "20261205-1400-uc1_sales_kpis",
   "summary": {"items": 10, "verified": 6, "uncertain": 3, "escalated": 1,
-              "traps_found": 7, "tokens": 48210, "cost_usd": 0.41},
+              "traps_found": 7, "tokens": 48210, "cost_usd": 0.41,
+              "cost_estimated": false},
   "traps": [{"type": "duplicate", "where": "file#id", "description": "...", "handling": "..."}],
   "items": [{
     "id": "Q03", "task_id": "T1-1", "question": "...", "answer": "...", "details": {},
     "status": "verified|uncertain|escalated", "confidence": 0.82,
     "method": "...", "sources": ["file#id"],
-    "pro": ["..."], "contra": ["..."], "open_points": ["..."]
+    "pro": ["..."], "contra": ["..."], "open_points": ["..."],
+    "critic": {
+      "status": "verified|uncertain|escalated",
+      "pro": ["..."], "contra": ["..."], "rule_violations": [],
+      "better_answer": null, "open_points": ["..."], "model": "..."
+    }
   }],
   "open_questions": [{"question": "...", "recommendation": "..."}],
   "conflicts": [{"topic": "...", "sources": ["file#id"], "description": "..."}]

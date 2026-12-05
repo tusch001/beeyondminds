@@ -551,6 +551,10 @@ def _critic_item(
 
     critic["id"] = item_id
     critic["task_id"] = task["id"]
+    try:
+        critic["_model"] = model or llm.resolve_config("critic")["model"]
+    except RuntimeError:
+        critic["_model"] = model or ""
     return critic, computations, searches
 
 
@@ -726,6 +730,18 @@ def _merge_item(
     if not isinstance(details, dict):
         details = {"value": details} if details is not None else {}
 
+    critic_detail: dict[str, Any] | None = None
+    if critic:
+        critic_detail = {
+            "status": critic_status,
+            "pro": _dedup_str(_as_list_of_str(critic.get("pro"))),
+            "contra": _dedup_str(_as_list_of_str(critic.get("contra"))),
+            "rule_violations": rule_violations,
+            "better_answer": better_answer or None,
+            "open_points": _dedup_str(_as_list_of_str(critic.get("open_points"))),
+            "model": str(critic.get("_model") or ""),
+        }
+
     merged: dict[str, Any] = {
         "id": str(solve.get("id", "")),
         "task_id": str(solve.get("task_id", "")),
@@ -739,6 +755,7 @@ def _merge_item(
         "pro": pro,
         "contra": contra,
         "open_points": open_points,
+        "critic": critic_detail,
     }
 
     guard_status, guard_warnings = _check_post_guardrails(

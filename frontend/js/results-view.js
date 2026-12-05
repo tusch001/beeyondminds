@@ -290,6 +290,37 @@ function buildItemCard(item, index, runId) {
   const openBlock = buildStringList('Offene Punkte', item.open_points, 'item-arg-open');
   if (openBlock) body.appendChild(openBlock);
 
+  if (item.critic && typeof item.critic === 'object') {
+    const critic = item.critic;
+    const statusKey = String(critic.status || 'uncertain').toLowerCase();
+    const meta = STATUS_META[statusKey] || STATUS_META.uncertain;
+    const criticBlock = document.createElement('div');
+    criticBlock.className = 'item-critic-block border rounded-3 p-2 my-2';
+    const heading = document.createElement('div');
+    heading.className = 'd-flex flex-wrap align-items-center gap-2 mb-1';
+    heading.innerHTML = `
+      <span class="item-arg-title mb-0"><i class="bi bi-shield-check me-1"></i>Critic</span>
+      <span class="badge ${meta.badge}"><i class="bi ${meta.icon} me-1"></i>${escapeHtml(meta.label)}</span>
+      ${critic.model ? `<span class="small text-muted-token">${escapeHtml(critic.model)}</span>` : ''}
+    `;
+    criticBlock.appendChild(heading);
+    const criticPro = buildStringList('Critic Pro', critic.pro, 'item-arg-pro');
+    if (criticPro) criticBlock.appendChild(criticPro);
+    const criticContra = buildStringList('Critic Contra', critic.contra, 'item-arg-contra');
+    if (criticContra) criticBlock.appendChild(criticContra);
+    const criticRules = buildStringList('Regelverstöße', critic.rule_violations, 'item-arg-contra');
+    if (criticRules) criticBlock.appendChild(criticRules);
+    const criticOpen = buildStringList('Critic offene Punkte', critic.open_points, 'item-arg-open');
+    if (criticOpen) criticBlock.appendChild(criticOpen);
+    if (critic.better_answer) {
+      const better = document.createElement('div');
+      better.className = 'small text-muted-token mt-1';
+      better.textContent = `Alternativvorschlag: ${critic.better_answer}`;
+      criticBlock.appendChild(better);
+    }
+    body.appendChild(criticBlock);
+  }
+
   if (item.details && typeof item.details === 'object') {
     const detailsBlock = document.createElement('div');
     detailsBlock.className = 'item-details-block';
