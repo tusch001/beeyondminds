@@ -126,19 +126,21 @@ export function renderSessions(listEl, state, { onSelect, onDelete }) {
 
   for (const session of state.sessions) {
     const li = document.createElement('li');
+    li.className = 'w-100 min-w-0';
     const isActive = session.id === state.activeSessionId;
 
     const item = document.createElement('div');
-    item.className = `session-item d-flex align-items-center justify-content-between gap-2 ${isActive ? 'active' : ''}`;
+    item.className = `session-item d-flex align-items-center justify-content-between gap-2 w-100 min-w-0 ${isActive ? 'active' : ''}`;
     item.setAttribute('role', 'button');
+    item.title = session.title;
 
     const label = document.createElement('span');
-    label.className = 'text-truncate small d-flex align-items-center gap-2 min-w-0';
+    label.className = 'text-truncate small d-flex align-items-center gap-2 flex-grow-1 min-w-0';
     label.innerHTML = `<i class="bi bi-chat-left-text text-secondary flex-shrink-0"></i><span class="text-truncate">${escapeHtml(session.title)}</span>`;
 
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
-    delBtn.className = 'btn btn-link btn-sm p-0 text-secondary session-delete-btn';
+    delBtn.className = 'btn btn-link btn-sm p-0 text-secondary session-delete-btn flex-shrink-0';
     delBtn.title = 'Sitzung löschen';
     delBtn.innerHTML = '<i class="bi bi-trash"></i>';
     delBtn.addEventListener('click', (e) => {
@@ -155,7 +157,9 @@ export function renderSessions(listEl, state, { onSelect, onDelete }) {
 
 export function renderMessages(listEl, emptyEl, titleEl, scrollContainer) {
   const session = getActiveSession();
-  titleEl.textContent = session ? session.title : 'Neue Sitzung';
+  const title = session ? session.title : 'Neue Sitzung';
+  titleEl.textContent = title;
+  titleEl.title = title;
 
   listEl.innerHTML = '';
 

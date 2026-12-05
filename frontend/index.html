@@ -286,7 +286,7 @@
     <div class="modal-dialog modal-dialog-centered">
       <form id="perk-form" class="modal-content app-modal-content">
         <div class="modal-header border-secondary-subtle">
-          <h5 class="modal-title fw-semibold" id="perkModalLabel">Perk / Preset erstellen</h5>
+          <h5 class="modal-title fw-semibold" id="perkModalLabel">Preset hinzufügen</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
         </div>
 
@@ -305,41 +305,73 @@
           </div>
 
           <div>
-            <label for="perk-workdir" class="form-label small fw-medium">Arbeitsordner</label>
+            <label for="perk-url" class="form-label small fw-medium">URL</label>
             <div class="input-group">
               <input
-                type="text"
+                type="url"
                 class="form-control"
-                id="perk-workdir"
-                placeholder="z. B. C:\Users\Julia\Documents\Case2\beeyondminds"
+                id="perk-url"
+                list="perk-url-presets"
+                placeholder="z. B. http://localhost:8080/v1 oder https://openrouter.ai/api/v1"
+                required
               />
               <button
-                id="btn-pick-perk-workdir"
-                class="btn btn-outline-secondary"
+                class="btn btn-outline-secondary dropdown-toggle"
                 type="button"
-                title="Ordner im Datei-Explorer auswählen"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+                title="Bekannten Anbieter auswählen"
               >
-                <i class="bi bi-folder2-open"></i>
+                Anbieter
               </button>
+              <ul id="perk-url-dropdown" class="dropdown-menu dropdown-menu-end shadow-lg">
+                <li>
+                  <button type="button" class="dropdown-item small" data-url="https://openrouter.ai/api/v1" data-mode="external">
+                    <strong>OpenRouter</strong> – <span class="text-muted-token">openrouter.ai/api/v1</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="dropdown-item small" data-url="https://api.openai.com/v1" data-mode="external">
+                    <strong>OpenAI</strong> – <span class="text-muted-token">api.openai.com/v1</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="dropdown-item small" data-url="https://api.deepseek.com/v1" data-mode="external">
+                    <strong>DeepSeek</strong> – <span class="text-muted-token">api.deepseek.com/v1</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="dropdown-item small" data-url="https://api.anthropic.com/v1" data-mode="external">
+                    <strong>Anthropic</strong> – <span class="text-muted-token">api.anthropic.com/v1</span>
+                  </button>
+                </li>
+                <li><hr class="dropdown-divider" /></li>
+                <li>
+                  <button type="button" class="dropdown-item small" data-url="http://localhost:8080/v1" data-mode="local">
+                    <strong>llama.cpp (lokal)</strong> – <span class="text-muted-token">localhost:8080/v1</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="dropdown-item small" data-url="http://localhost:11434/v1" data-mode="local">
+                    <strong>Ollama (lokal)</strong> – <span class="text-muted-token">localhost:11434/v1</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="dropdown-item small" data-url="http://localhost:1234/v1" data-mode="local">
+                    <strong>LM Studio (lokal)</strong> – <span class="text-muted-token">localhost:1234/v1</span>
+                  </button>
+                </li>
+              </ul>
             </div>
-            <input
-              id="hidden-perk-workdir-input"
-              type="file"
-              class="d-none"
-              webkitdirectory
-              directory
-            />
-          </div>
-
-          <div>
-            <label for="perk-url" class="form-label small fw-medium">URL</label>
-            <input
-              type="url"
-              class="form-control"
-              id="perk-url"
-              placeholder="z. B. http://localhost:8080/v1 oder https://openrouter.ai/api/v1"
-              required
-            />
+            <datalist id="perk-url-presets">
+              <option value="https://openrouter.ai/api/v1">OpenRouter</option>
+              <option value="https://api.openai.com/v1">OpenAI</option>
+              <option value="https://api.deepseek.com/v1">DeepSeek</option>
+              <option value="https://api.anthropic.com/v1">Anthropic</option>
+              <option value="http://localhost:8080/v1">llama.cpp (lokal)</option>
+              <option value="http://localhost:11434/v1">Ollama (lokal)</option>
+              <option value="http://localhost:1234/v1">LM Studio (lokal)</option>
+            </datalist>
           </div>
 
           <div>

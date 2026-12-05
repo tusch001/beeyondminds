@@ -61,10 +61,8 @@ const dom = {
   perkForm: document.getElementById('perk-form'),
   perkId: document.getElementById('perk-id'),
   perkName: document.getElementById('perk-name'),
-  perkWorkdir: document.getElementById('perk-workdir'),
-  btnPickPerkWorkdir: document.getElementById('btn-pick-perk-workdir'),
-  hiddenPerkWorkdirInput: document.getElementById('hidden-perk-workdir-input'),
   perkUrl: document.getElementById('perk-url'),
+  perkUrlDropdown: document.getElementById('perk-url-dropdown'),
   perkApiKey: document.getElementById('perk-apikey'),
   btnToggleApiKey: document.getElementById('btn-toggle-apikey'),
   perkModeLocal: document.getElementById('perk-mode-local'),
@@ -128,28 +126,42 @@ function renderAll() {
     : 'Rechte Sidebar ausklappen';
 }
 
+function updateUrlPresetsForMode() {
+  const mode = dom.perkModeExternal.checked ? 'external' : 'local';
+  const items = dom.perkUrlDropdown.querySelectorAll('li');
+
+  for (const li of items) {
+    const btn = li.querySelector('button[data-mode]');
+    if (!btn) {
+      li.classList.add('d-none'); // Hide divider when filtered
+      continue;
+    }
+    li.classList.toggle('d-none', btn.dataset.mode !== mode);
+  }
+}
+
 function openPerkModal(perk = null) {
   dom.perkForm.reset();
   dom.perkApiKey.type = 'password';
   dom.btnToggleApiKey.innerHTML = '<i class="bi bi-eye"></i>';
 
   if (perk) {
-    dom.perkModalLabel.textContent = 'Perk / Preset bearbeiten';
+    dom.perkModalLabel.textContent = 'Preset bearbeiten';
     dom.perkId.value = perk.id;
     dom.perkName.value = perk.name || '';
-    dom.perkWorkdir.value = perk.workdir || '';
     dom.perkUrl.value = perk.url || '';
     dom.perkApiKey.value = perk.apiKey || '';
     dom.perkModeLocal.checked = perk.mode !== 'external';
     dom.perkModeExternal.checked = perk.mode === 'external';
     dom.btnDeletePerk.classList.remove('d-none');
   } else {
-    dom.perkModalLabel.textContent = 'Neues Perk / Preset erstellen';
+    dom.perkModalLabel.textContent = 'Preset hinzufügen';
     dom.perkId.value = '';
     dom.perkModeLocal.checked = true;
     dom.btnDeletePerk.classList.add('d-none');
   }
 
+  updateUrlPresetsForMode();
   perkModal.show();
 }
 
@@ -242,7 +254,6 @@ async function handleSavePerk(event) {
   const saved = await savePerk({
     id: dom.perkId.value || undefined,
     name: dom.perkName.value,
-    workdir: dom.perkWorkdir.value,
     url: dom.perkUrl.value,
     apiKey: dom.perkApiKey.value,
     mode,
@@ -457,26 +468,18 @@ function bindEvents() {
   dom.perkForm.addEventListener('submit', handleSavePerk);
   dom.btnDeletePerk.addEventListener('click', handleDeletePerk);
 
-  dom.btnPickPerkWorkdir.addEventListener('click', async () => {
-    if (typeof window.showDirectoryPicker === 'function') {
-      try {
-        const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
-        dom.perkWorkdir.value = dirHandle.name;
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
-      }
-    } else {
-      dom.hiddenPerkWorkdirInput.click();
-    }
-  });
+  dom.perkModeLocal.addEventListener('change', updateUrlPresetsForMode);
+  dom.perkModeExternal.addEventListener('change', updateUrlPresetsForMode);
 
-  dom.hiddenPerkWorkdirInput.addEventListener('change', (e) => {
-    const files = e.target.files;
-    if (files && files.length > 0) {
-      const rootName = (files[0].webkitRelativePath || '').split('/')[0];
-      if (rootName) dom.perkWorkdir.value = rootName;
+  dom.perkUrlDropdown.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-url]');
+    if (!btn) return;
+    dom.perkUrl.value = btn.dataset.url;
+    if (btn.dataset.mode === 'external') {
+      dom.perkModeExternal.checked = true;
+    } else {
+      dom.perkModeLocal.checked = true;
     }
-    e.target.value = '';
   });
 
   dom.btnToggleApiKey.addEventListener('click', () => {

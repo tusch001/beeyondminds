@@ -139,8 +139,7 @@ export function addMessageToActiveSession(message) {
   if (message.role === 'user' && session.title === 'Neue Sitzung') {
     const textBlock = message.blocks.find((b) => b.type === 'text' || b.type === 'markdown');
     if (textBlock && textBlock.content.trim()) {
-      const clean = textBlock.content.trim();
-      session.title = clean.length > 34 ? `${clean.slice(0, 34)}…` : clean;
+      session.title = textBlock.content.trim().replace(/\s+/g, ' ');
     }
   }
 
