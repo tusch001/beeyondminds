@@ -1026,7 +1026,8 @@ def load_knowledge(mission: dict | None = None) -> str:
 
     defs_path = wiki / "definitions.md"
     if defs_path.is_file():
-        text = defs_path.read_text(encoding="utf-8-sig").strip()
+        raw_text = defs_path.read_text(encoding="utf-8-sig")
+        text = re.sub(r"<!--.*?-->", "", raw_text, flags=re.DOTALL).strip()
         if text:
             parts.append(text)
 
