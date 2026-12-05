@@ -21,7 +21,7 @@ from typing import Any, Iterator
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
-from openai import APIConnectionError, APITimeoutError, BadRequestError, InternalServerError, OpenAI, RateLimitError
+from openai import APIConnectionError, APITimeoutError, AuthenticationError, BadRequestError, InternalServerError, OpenAI, RateLimitError
 
 try:
     import store as _store
@@ -150,6 +150,20 @@ def resolve_config(step: str, model: str | None = None) -> dict[str, Any]:
         or _cfg_get("LLM_API_KEY")
         or ("local" if local else "")
     ).strip()
+
+    placeholder_keys = {
+        "sk-or-v1-your-key",
+        "your-api-key",
+        "sk-...",
+        "sk-your-key",
+        "replace-me",
+        "changeme",
+    }
+    if api_key and api_key.lower() in placeholder_keys:
+        raise RuntimeError(
+            f"LLM_API_KEY is still a placeholder ({api_key[:12]}…). "
+            "Put a real key in .env (or /api/settings) and unset any exported LLM_API_KEY shell variable."
+        )
 
     # Resolve model name: handle abstract role aliases from mission YAMLs cleanly.
     resolved_model: str
@@ -431,6 +445,12 @@ def chat(
                 latency_ms=0,
                 status=f"error:{type(exc).__name__}",
             )
+            if isinstance(exc, AuthenticationError):
+                raise RuntimeError(
+                    f"Authentication failed for {cfg['base_url']} (model: {cfg['model']}). "
+                    "Check LLM_API_KEY / LLM_PROVIDER; no request was accepted. "
+                    "If the key was exported in your shell, it overrides .env."
+                ) from exc
             raise
 
         try:

@@ -55,7 +55,7 @@ import {
   uploadWorkspaceFiles,
   upsertWorkspace,
 } from './workspaces.js';
-import { initResultsView } from './results-controller.js?v=critic-1';
+import { initResultsView } from './results-controller.js?v=critic-2';
 
 // DOM references
 const dom = {

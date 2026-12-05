@@ -23,6 +23,27 @@ python harness/run.py --mission missions/uc1_sales_kpis.yaml --limit 3
 python harness/server.py      # http://127.0.0.1:8765/
 ```
 
+> **Fresh machine?** Full step-by-step install: [`docs/INSTALL.md`](docs/INSTALL.md).
+>
+> **No key needed to start the server/UI.** The server starts without `.env`; configure the
+> model/key later in **Presets → Neu** (or Settings). Only **CLI runs** (`harness/run.py`) need
+> `LLM_API_KEY` in `.env`, because they start a run immediately.
+>
+> Verify the setup with: `python harness/doctor.py`.
+
+> **401 / “User not found”**: the API key is missing, still a placeholder, or an exported
+> `LLM_API_KEY` shell variable overrides `.env`. Check with:
+> ```bash
+> python - <<'PY'
+> import sys; sys.path.insert(0, "harness")
+> import llm
+> c = llm.resolve_config("solve")
+> print(c["base_url"], c["model"], "key_set=", bool(c["api_key"]))
+> PY
+> ```
+> Then set a real key in `beeyondminds/.env` (`LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`) and
+> `unset LLM_API_KEY LLM_BASE_URL LLM_PROVIDER LLM_MODEL` in the shell if needed.
+
 ### Layout
 ```
 harness/    core (same for every topic): rules.md, prompts/, run.py, llm.py, data_tools.py, store.py, server.py, search.py
@@ -1496,6 +1517,8 @@ See:
 
 ### 24. Roadmap
 
+> **Implementation status (Dec 2026):** Phases 1–4 are implemented and tested end-to-end; Phase 5 is mostly complete (knowledge proposals/reuse, cross-domain runs, benchmarks). Open: local-model smoke test and automated regression/CI.
+
 #### Phase 1 — Foundation
 
 - Repository structure
@@ -1576,7 +1599,12 @@ The architecture is designed to demonstrate that reliable agent execution does n
 
 ### 26. Project Status and Limitations
 
-**Status: Working Hackathon MVP.**
+**Status: Working Hackathon MVP, submitted state.**
+
+- `main` and `backend` are synced and pushed (`450563f` at hand-over).
+- Backup branch: **`backup/submission-2026-12-05`**.
+- End-to-end verified: pipeline, compute sandbox, deterministic checks, critic + critic UI, re-verify, workspaces, multi-search (SearXNG), results viewer, costs/estimated costs, MCP tool protocol.
+- Demo data/runs: `demo_expense_audit`, `uc1_sales_kpis`, `uc2_service_reports`, plus a web-Q&A run in `runs/examples/`.
 
 The core backend pipeline (`load` → `profile` → `checks` → `EXPLORE` → `SOLVE` + `compute`/`search` → `CRITIC` → guardrails & `merge` → `results.json`), the hardened AST compute sandbox, the SQLite preset/workspace store, the local HTTP bridge (`harness/server.py`) and the vanilla-JS web UI (chat workspace, presets, settings, results viewer) are implemented and running end-to-end.
 
@@ -1584,8 +1612,12 @@ Current limitations (vs. enterprise production deployment):
 
 - In-process AST sandbox instead of OS/container process isolation for `compute()`
 - Local single-node `ThreadingHTTPServer` + SQLite; optional local auth exists (`HARNESS_REQUIRE_AUTH=1`) but there is no RBAC or TLS
+- Secrets in `runs/config.db` are not encrypted at rest (local-only, gitignored)
+- No automated CI/regression suite committed yet
 - Heuristic regex/pattern checks may produce false positives or miss novel adversarial inputs
 - Uncalibrated LLM confidence scores and dependence on model quality
+- DeepSeek-style costs are **estimated** from token prices (`cost_estimated`), not provider billing values
+- Browser chat history is stored unencrypted in `localStorage`; preset access uses `/api/presets`, with IndexedDB only as a fallback for older servers
 - Business ambiguities still require explicit human review and sign-off
 
 The harness should not be considered a certified security, compliance, or autonomous business execution platform. Its purpose is to establish a transparent, lightweight foundation for controlled AI agent execution.
@@ -1602,6 +1634,7 @@ The harness should not be considered a certified security, compliance, or autono
 | [Mission Template](missions/_template.yaml) | Starting point for new business domains |
 | [Frontend Documentation](frontend/README.md) | Frontend implementation: screens, modules, persistence, shortcuts, API use |
 | [VS Code Setup](docs/VS_CODE.md) | Custom Endpoint models, MCP tools, tasks, troubleshooting |
+| [Installation Guide](docs/INSTALL.md) | Fresh-machine setup, doctor, common problems |
 | [Core Rules](harness/rules.md) | Agent operating principles |
 
 ---
