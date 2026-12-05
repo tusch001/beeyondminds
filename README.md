@@ -23,9 +23,13 @@ python harness/run.py --mission missions/uc1_sales_kpis.yaml --limit 3
 python harness/server.py      # http://127.0.0.1:8765/
 ```
 
+> **Fresh machine?** Full step-by-step install: [`docs/INSTALL.md`](docs/INSTALL.md).
+>
 > **No key needed to start the server/UI.** The server starts without `.env`; configure the
 > model/key later in **Presets → Neu** (or Settings). Only **CLI runs** (`harness/run.py`) need
 > `LLM_API_KEY` in `.env`, because they start a run immediately.
+>
+> Verify the setup with: `python harness/doctor.py`.
 
 > **401 / “User not found”**: the API key is missing, still a placeholder, or an exported
 > `LLM_API_KEY` shell variable overrides `.env`. Check with:
@@ -1580,6 +1584,7 @@ The harness should not be considered a certified security, compliance, or autono
 | [Mission Template](missions/_template.yaml) | Starting point for new business domains |
 | [Frontend Documentation](frontend/README.md) | Results viewer requirements |
 | [VS Code Setup](docs/VS_CODE.md) | Custom Endpoint models, MCP tools, tasks, troubleshooting |
+| [Installation Guide](docs/INSTALL.md) | Fresh-machine setup, doctor, common problems |
 | [Core Rules](harness/rules.md) | Agent operating principles |
 
 ---
