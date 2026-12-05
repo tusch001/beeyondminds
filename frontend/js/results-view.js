@@ -1,4 +1,5 @@
 import { getRun, listRuns } from './results.js';
+import { getActivePerk } from './state.js';
 
 function escapeHtml(str = '') {
   return String(str)
@@ -387,10 +388,20 @@ function buildItemCard(item, index, runId) {
       verifyBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Prüfe …';
       verifyResult.hidden = true;
       try {
+        const perk = getActivePerk();
+        const verifyPayload = { run_id: runId, item_id: item.id };
+        if (perk) {
+          verifyPayload.preset_id = perk.id;
+          verifyPayload.endpoint = perk.url || '';
+          verifyPayload.api_key = perk.apiKey || '';
+          verifyPayload.model = perk.criticModel || perk.model || '';
+          verifyPayload.critic_model = perk.criticModel || '';
+        }
+
         const resp = await fetch('/api/verify', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ run_id: runId, item_id: item.id }),
+          body: JSON.stringify(verifyPayload),
         });
         const data = await resp.json();
         if (!resp.ok || data.error) throw new Error(data.error || `HTTP ${resp.status}`);

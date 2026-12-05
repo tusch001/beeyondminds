@@ -237,6 +237,21 @@ def _verify_run(payload: dict[str, Any]) -> dict[str, Any]:
 
     preset_id = str(payload.get("preset_id") or "").strip()
     preset = store.get_preset_raw(preset_id) if preset_id else None
+
+    # Fallback: reuse the preset that belongs to the run's workspace, then the default preset.
+    if preset is None:
+        workspace_id = ""
+        for entry in _load_runs_index():
+            if str(entry.get("run_id") or "") == run_id:
+                workspace_id = str(entry.get("workspace_id") or "")
+                break
+        if workspace_id:
+            ws_raw = store.get_workspace_raw(workspace_id)
+            if ws_raw and ws_raw.get("preset_id"):
+                preset = store.get_preset_raw(str(ws_raw["preset_id"]))
+    if preset is None:
+        preset = store.get_default_preset_raw()
+
     endpoint = str(payload.get("endpoint") or (preset.get("url") if preset else "") or "").strip()
     api_key = str(payload.get("api_key") or (preset.get("api_key") if preset else "") or "").strip()
     if endpoint and not _is_allowed_endpoint(endpoint):
@@ -249,20 +264,42 @@ def _verify_run(payload: dict[str, Any]) -> dict[str, Any]:
         overrides["LLM_API_KEY"] = api_key
 
     model = str(payload.get("model") or payload.get("critic_model") or "").strip() or None
+    if not model and preset:
+        model = str(preset.get("critic_model") or preset.get("model") or "").strip() or None
     if not model:
         try:
             model = llm.resolve_config("critic")["model"]
         except RuntimeError:
             model = None
 
-    with llm.config_override(overrides):
-        verdict = llm.chat(
-            _build_verify_system(str(results.get("mission") or "")),
-            user,
-            step="verify",
-            run_id=run_id,
-            model=model,
+    try:
+        default_cfg = llm.resolve_config("verify")
+    except RuntimeError:
+        default_cfg = {}
+    effective_base = endpoint or default_cfg.get("base_url", "")
+    effective_key = api_key or default_cfg.get("api_key", "")
+    if effective_base and not effective_key and not llm.is_local_endpoint(effective_base):
+        raise ValueError(
+            "Verify needs API credentials: select a preset in the UI or set LLM_API_KEY in .env."
         )
+
+    with llm.config_override(overrides):
+        try:
+            verdict = llm.chat(
+                _build_verify_system(str(results.get("mission") or "")),
+                user,
+                step="verify",
+                run_id=run_id,
+                model=model,
+            )
+        except RuntimeError as exc:
+            msg = str(exc)
+            if "Missing API key" in msg:
+                msg = (
+                    "Verify needs API credentials. Select a preset in the UI "
+                    "(used for verification) or set LLM_API_KEY in .env. Details: " + msg
+                )
+            raise ValueError(msg) from exc
 
     record = {
         "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
