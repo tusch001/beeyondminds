@@ -3,6 +3,9 @@ STEP: CHECK ANOTHER AGENT'S ANSWER. Try to prove it wrong.
 TASK:
 {{task}}
 
+KNOWN DEFINITIONS AND CONFLICTS:
+{{explore}}
+
 ITEM:
 <data>
 {{item}}
