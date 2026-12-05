@@ -1251,33 +1251,175 @@ python harness/server.py
 
 ---
 
-### 17b. VS Code Integration
+### 17b. VS Code Integration (detailed)
 
-The harness ships with three levels of VS Code support. **Full step-by-step setup: [`docs/VS_CODE.md`](docs/VS_CODE.md).**
+The repository ships two independent VS Code integrations:
 
-1. **Tasks** (`.vscode/tasks.json`): *Terminal → Run Task* →
-   `Harness: Server starten`, `Harness: Demo-Run (Spesen)`, `Harness: Benchmark (offline)`.
-   The UI is then available at `http://127.0.0.1:8765/` (open via *Simple Browser*).
-2. **MCP server** (`harness/mcp_server.py`, configured in `.vscode/mcp.json`):
-   exposes `list_presets`, `list_preset_templates`, `apply_preset_template`,
-   `list_missions`, `list_models`, `run_mission`, `ask_data`, `list_runs`, `get_run`,
-   `verify_run` as tools to VS Code Copilot Agent Mode / Cursor / Claude. Uses only stdio and the
-   local repo — no network service, no extra dependencies.
+| Integration | What it does | Where |
+|---|---|---|
+| **Harness MCP server** | Lets Copilot Agent Mode call `run_mission`, `ask_data`, `verify_run`, … and run the real rules/checks/compute/critic pipeline | `harness/mcp_server.py`, `.vscode/mcp.json` |
+| **Custom model endpoint** | Adds DeepSeek / OpenRouter / Ollama / llama.cpp as a model in the VS Code Chat picker | VS Code settings (not this repo) |
 
-   **Using your presets in VS Code:** open the Chat view → *Configure Tools* (tools icon)
-   → enable **beeyondminds-harness**. Then ask, e.g.:
-   *“Run demo_expense_audit with preset `Local + Cloud Critic`, limit 3.”*
-   The agent calls `list_presets` / `run_mission` with the preset name, and the server
-   applies that preset's endpoint, key, model and critic model internally — keys never
-   appear in the chat. Note: VS Code's own model dropdown still selects the Copilot
-   model; the harness preset is selected through the tool.
+They are **not** the same thing: the model picker only selects the LLM for the VS Code agent. Harness checks and the critic run only when the agent calls an MCP tool.
 
-   `.vscode/mcp.json` points at `.venv/Scripts/python.exe` (Windows). On macOS/Linux
-   change it to `${workspaceFolder}/.venv/bin/python`.
+#### Prerequisites
 
-3. **Full sidebar extension** (optional): a thin TypeScript webview around the same HTTP API.
+- VS Code **1.102+** with GitHub Copilot Chat (Agent Mode) or another MCP-capable client.
+- Python **3.11+** and the repo dependencies:
+  ```bash
+  cd /path/to/beeyondminds
+  python3 -c "import openai, dotenv, yaml, pandas; print('OK')"
+  # if needed:
+  pip3 install --user --break-system-packages -r requirements.txt
+  ```
+- On Windows use `python` / `.venv\Scripts\python.exe`; on macOS/Linux `python3` / `.venv/bin/python`.
 
----
+#### Step 1 — Open the correct folder
+
+Open the **repository root** in VS Code (`File → Open Folder…`), e.g.
+`/home/ntadmin/HdM/hackathon/beeyondminds`.
+`.vscode/mcp.json` is workspace-local — opening a parent/child folder will not load it.
+
+#### Step 2 — Point the workspace configs at your Python
+
+The checked-in `.vscode/mcp.json` and `.vscode/tasks.json` use Windows paths
+(`.venv/Scripts/python.exe`). Adjust them once for your OS.
+
+Linux/macOS `.vscode/mcp.json`:
+```json
+{
+  "servers": {
+    "beeyondminds-harness": {
+      "type": "stdio",
+      "command": "/usr/bin/python3",
+      "args": ["${workspaceFolder}/harness/mcp_server.py"]
+    }
+  }
+}
+```
+Windows:
+```json
+"command": "${workspaceFolder}/.venv/Scripts/python.exe"
+```
+With a local virtualenv on Linux/macOS use `${workspaceFolder}/.venv/bin/python`.
+
+In `.vscode/tasks.json`, set `"command"` for all tasks to the same interpreter
+(`/usr/bin/python3` or `${workspaceFolder}/.venv/bin/python`).
+
+> If you prefer not to edit the workspace file, add the server globally:
+> `Ctrl+Shift+P → MCP: Add Server → STDIO`, command = your Python, argument =
+> absolute path to `harness/mcp_server.py`.
+
+#### Step 3 — Reload and enable the MCP server
+
+1. `Ctrl+Shift+P → Developer: Reload Window`.
+2. Open Chat → **Configure Tools** (tools icon) → enable **beeyondminds-harness**.
+3. Check `Output → MCP` if the server is not listed.
+4. Manual smoke test in a terminal:
+   ```bash
+   python3 harness/mcp_server.py
+   ```
+   It waits for JSON-RPC on stdin (stdout is protocol-only); `Ctrl+C` exits.
+
+Available tools: `list_presets`, `list_preset_templates`, `apply_preset_template`,
+`list_missions`, `list_models`, `run_mission`, `ask_data`, `list_runs`, `get_run`,
+`verify_run`.
+
+#### Step 4 — Add a model as a Custom Endpoint (optional but recommended)
+
+1. Open the Chat view → model picker → **Manage Models…**
+   (or `Ctrl+Shift+P → Chat: Manage Language Models`).
+2. **Add Models → Custom Endpoint**.
+3. Group name, e.g. `beeyondminds DeepSeek`.
+4. API type: **Chat Completions / OpenAI-compatible**.
+   Do **not** choose *Responses API*, *Anthropic Messages* or native *Gemini*.
+5. Fill in:
+
+| Provider | Base URL | Model ID | API key |
+|---|---|---|---|
+| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-flash` / `deepseek-chat` / `deepseek-reasoner` | `sk-...` |
+| OpenRouter | `https://openrouter.ai/api/v1` | e.g. `deepseek/deepseek-chat` | `sk-or-v1-...` |
+| Ollama | `http://localhost:11434/v1` | e.g. `qwen2.5:7b` | `ollama` |
+| llama.cpp | `http://localhost:8080/v1` | loaded model ID | `local` |
+| LM Studio | `http://localhost:1234/v1` | loaded model ID | `local` |
+
+Example for DeepSeek:
+
+| Field | Value |
+|---|---|
+| Base URL | `https://api.deepseek.com/v1` |
+| API key | your DeepSeek key |
+| Model ID | `deepseek-flash` |
+| Display name | `DeepSeek Flash` |
+| Context size | `128000` |
+| Max output | `8192` |
+
+6. Save; the model appears in the Chat model picker.
+7. In the generated `chatLanguageModels.json`, the `url` must be the **full route**:
+   ```json
+   "url": "https://api.deepseek.com/v1/chat/completions"
+   ```
+   Keep the `${input:...}` secret reference; never paste a raw key.
+
+> Do **not** use `http://127.0.0.1:8765` here — that is the harness web API, not an
+> OpenAI-compatible model endpoint.
+
+#### Step 5 — Create a harness preset for MCP
+
+MCP reads presets from the local SQLite store (`runs/config.db`), not from VS Code's
+model settings. Either:
+
+- start the web UI (`python3 harness/server.py`), log in and save a preset, **or**
+- ask the agent to call `apply_preset_template` (e.g. `deepseek`), **or**
+- set `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` in `.env`.
+
+Preset API keys are stored server-side and never returned in plaintext; VS Code only
+selects the preset by name/ID.
+
+#### Step 6 — Start the server / UI
+
+Option A — VS Code task: `Ctrl+Shift+P → Tasks: Run Task → Harness: Server starten`.
+Option B — terminal:
+```bash
+cd /path/to/beeyondminds
+python3 harness/server.py
+```
+Open `http://127.0.0.1:8765/` (or `Ctrl+Shift+P → Simple Browser: Show`).
+On first start the login page appears: create the first account (password ≥ 12 chars).
+Sessions are invalidated on server restart by default.
+
+#### Step 7 — Use the harness in Agent Mode
+
+Switch Chat to **Agent Mode**, enable the tools, and ask explicitly, e.g.:
+
+- “List my presets.”
+- “List missions.”
+- “Run `demo_expense_audit` with preset `DeepSeek`, limit 3.”
+- “Ask the workspace: which projects are inside?”
+- “Verify run `20261205-174052-qa_adhoc_qa` item `Q1`.”
+
+A normal chat answer does **not** run the harness. The agent must call the
+`beeyondminds-harness` tools. The tool result contains the governed `results.json`
+(status, confidence, traps, pro/contra), and keys stay server-side.
+
+#### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| MCP tools missing | Reload window; `Output → MCP`; check Python path in `.vscode/mcp.json`; open the repo root |
+| `list_presets` empty | Browser/VS Code are not the store — create a preset via UI/SQLite or `apply_preset_template` |
+| Model not listed | Base URL ends with `/v1`, exact model ID, valid key, reload VS Code |
+| 401/403 from provider | Expired/wrong key; test the same base URL with `curl`/Python |
+| Tool not used | Use Agent Mode and explicitly ask to call the harness tool |
+| Old web UI | Hard refresh (`Ctrl+F5`); the server sends `Cache-Control: no-store` |
+| Port busy | Server auto-increments; read the terminal output |
+| `process() takes no keyword arguments` | Update to the login branch (`ab10909+`) and restart the server (DeepSeek Brotli fix) |
+
+#### Security notes
+
+- VS Code model keys are stored by VS Code, not in this repo.
+- Harness keys live in `.env` and/or `runs/config.db` (gitignored, masked in API responses).
+- Never commit `.env`, `runs/` or keys. The MCP server is stdio-only and local.
 
 ### 18. Viewing Results
 
