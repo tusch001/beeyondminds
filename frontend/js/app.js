@@ -1,5 +1,16 @@
 import { deletePerk, getAllPerks, savePerk } from './db.js';
 import {
+  getAuthState,
+  login as loginRequest,
+  logout as logoutRequest,
+  register as registerRequest,
+} from './auth.js';
+import {
+  deletePresetRemote,
+  listPresets,
+  savePresetRemote,
+} from './presets.js';
+import {
   renderActivePresetInfo,
   renderFileTypeDropdown,
   renderFolderView,
@@ -108,11 +119,28 @@ const dom = {
   searchSearxngUrl: document.getElementById('search-searxng-url'),
   searchStatus: document.getElementById('search-status'),
   settingsStatus: document.getElementById('settings-status'),
+  btnAuth: document.getElementById('btn-auth'),
+  authButtonLabel: document.getElementById('auth-button-label'),
+  authModalEl: document.getElementById('authModal'),
+  authTitleText: document.getElementById('auth-title-text'),
+  authForm: document.getElementById('auth-form'),
+  authUsername: document.getElementById('auth-username'),
+  authPassword: document.getElementById('auth-password'),
+  authStatus: document.getElementById('auth-status'),
+  authHint: document.getElementById('auth-hint'),
+  authSignedIn: document.getElementById('auth-signed-in'),
+  authUsernameDisplay: document.getElementById('auth-username-display'),
+  authTabLogin: document.getElementById('auth-tab-login'),
+  authTabRegister: document.getElementById('auth-tab-register'),
+  btnAuthSubmit: document.getElementById('btn-auth-submit'),
+  btnLogout: document.getElementById('btn-logout'),
 };
 
 const perkModal = new bootstrap.Modal(dom.perkModalEl);
+const authModal = new bootstrap.Modal(dom.authModalEl);
 let selectedFileCategory = null;
 let resultsView = null;
+let authState = { authenticated: false, user: null, has_users: false };
 
 function switchView(viewName) {
   const isResults = viewName === 'results';
@@ -298,6 +326,8 @@ function openPerkModal(perk = null) {
   dom.btnToggleApiKey.innerHTML = '<i class="bi bi-eye"></i>';
   dom.perkModelOptions.innerHTML = '';
   dom.perkModelHint.textContent = '';
+  dom.perkApiKey.placeholder = 'sk-...';
+  dom.perkCriticApiKey.placeholder = 'Nur nötig, wenn der Critic einen anderen Anbieter nutzt';
 
   if (perk) {
     dom.perkModalLabel.textContent = 'Preset bearbeiten';
@@ -313,6 +343,13 @@ function openPerkModal(perk = null) {
     dom.perkModeLocal.checked = perk.mode !== 'external';
     dom.perkModeExternal.checked = perk.mode === 'external';
     dom.btnDeletePerk.classList.remove('d-none');
+
+    if (perk.hasApiKey && !perk.apiKey) {
+      dom.perkApiKey.placeholder = '•••• gespeichert – leer lassen = beibehalten';
+    }
+    if (perk.hasCriticApiKey && !perk.criticApiKey) {
+      dom.perkCriticApiKey.placeholder = '•••• gespeichert – leer lassen = beibehalten';
+    }
   } else {
     dom.perkModalLabel.textContent = 'Preset hinzufügen';
     dom.perkId.value = '';
@@ -441,37 +478,162 @@ function handleSendMessage(event) {
   sendHarnessReply(text, attachments);
 }
 
+function mapBackendPreset(preset) {
+  return {
+    id: preset.id,
+    name: preset.name || 'Preset',
+    url: preset.url || '',
+    model: preset.model || '',
+    criticModel: preset.critic_model || '',
+    criticUrl: preset.critic_url || '',
+    criticMode: preset.critic_mode || 'inherit',
+    apiKey: '',
+    criticApiKey: '',
+    hasApiKey: Boolean(preset.has_api_key),
+    hasCriticApiKey: Boolean(preset.has_critic_api_key),
+    apiKeyMasked: preset.api_key_masked || '',
+    criticApiKeyMasked: preset.critic_api_key_masked || '',
+    mode: preset.mode === 'external' ? 'external' : 'local',
+    workdir: preset.workdir || '',
+    provider: preset.provider || '',
+    webSearch: Boolean(preset.web_search),
+    isDefault: Boolean(preset.is_default),
+    source: 'backend',
+  };
+}
+
+function mapLocalPreset(perk) {
+  return {
+    ...perk,
+    apiKey: perk.apiKey || '',
+    criticApiKey: perk.criticApiKey || '',
+    hasApiKey: Boolean(perk.apiKey),
+    hasCriticApiKey: Boolean(perk.criticApiKey),
+    source: 'local',
+  };
+}
+
+async function loadPresets() {
+  try {
+    const remote = await listPresets();
+    const mapped = (Array.isArray(remote) ? remote : []).map(mapBackendPreset);
+    if (mapped.length > 0) {
+      setPerks(mapped);
+      return;
+    }
+
+    // Backend store is empty: migrate presets that still live in IndexedDB.
+    const local = await getAllPerks().catch(() => []);
+    if (local.length === 0) {
+      setPerks([]);
+      return;
+    }
+
+    setPerks(local.map(mapLocalPreset));
+    await Promise.allSettled(
+      local.map((perk) =>
+        savePresetRemote({
+          id: perk.id,
+          name: perk.name,
+          url: perk.url,
+          model: perk.model || '',
+          critic_model: perk.criticModel || '',
+          critic_url: perk.criticUrl || '',
+          critic_mode: perk.criticMode || 'inherit',
+          api_key: perk.apiKey || undefined,
+          critic_api_key: perk.criticApiKey || undefined,
+          workdir: perk.workdir || '',
+          mode: perk.mode || 'local',
+        })
+      )
+    );
+
+    const migrated = await listPresets().catch(() => []);
+    if (Array.isArray(migrated) && migrated.length > 0) {
+      setPerks(migrated.map(mapBackendPreset));
+    }
+  } catch {
+    // Older server without /api/presets: keep local-only presets working.
+    const local = await getAllPerks().catch(() => []);
+    setPerks(local.map(mapLocalPreset));
+  }
+}
+
+function buildPresetPayload() {
+  const mode = dom.perkModeExternal.checked ? 'external' : 'local';
+  const payload = {
+    name: dom.perkName.value.trim(),
+    url: dom.perkUrl.value.trim(),
+    model: dom.perkModel.value.trim(),
+    critic_model: dom.perkCriticModel.value.trim(),
+    critic_url: dom.perkCriticUrl.value.trim(),
+    critic_mode: dom.perkCriticMode.value,
+    mode,
+  };
+
+  const id = dom.perkId.value;
+  if (id) payload.id = id;
+
+  const apiKey = dom.perkApiKey.value.trim();
+  if (apiKey) payload.api_key = apiKey;
+  const criticApiKey = dom.perkCriticApiKey.value.trim();
+  if (criticApiKey) payload.critic_api_key = criticApiKey;
+
+  return payload;
+}
+
 async function handleSavePerk(event) {
   event.preventDefault();
-  const mode = dom.perkModeExternal.checked ? 'external' : 'local';
+  const payload = buildPresetPayload();
 
-  const saved = await savePerk({
-    id: dom.perkId.value || undefined,
-    name: dom.perkName.value,
-    url: dom.perkUrl.value,
-    model: dom.perkModel.value,
-    criticModel: dom.perkCriticModel.value,
-    criticUrl: dom.perkCriticUrl.value,
-    criticApiKey: dom.perkCriticApiKey.value,
-    criticMode: dom.perkCriticMode.value,
-    apiKey: dom.perkApiKey.value,
-    mode,
-  });
-
-  const allPerks = await getAllPerks();
-  setPerks(allPerks);
-  selectPerk(saved.id);
-  perkModal.hide();
+  try {
+    const saved = await savePresetRemote(payload);
+    await loadPresets();
+    if (saved?.id) selectPerk(saved.id);
+    perkModal.hide();
+  } catch (err) {
+    // Fallback: older server without /api/presets keeps using IndexedDB.
+    if (/HTTP 404|Not Found/i.test(err.message)) {
+      const saved = await savePerk({
+        id: payload.id,
+        name: payload.name,
+        url: payload.url,
+        model: payload.model,
+        criticModel: payload.critic_model,
+        criticUrl: payload.critic_url,
+        criticApiKey: dom.perkCriticApiKey.value,
+        criticMode: payload.critic_mode,
+        apiKey: dom.perkApiKey.value,
+        mode: payload.mode,
+      });
+      const allPerks = await getAllPerks();
+      setPerks(allPerks.map(mapLocalPreset));
+      selectPerk(saved.id);
+      perkModal.hide();
+      return;
+    }
+    dom.perkModelHint.textContent = `Speichern fehlgeschlagen: ${err.message}`;
+  }
 }
 
 async function handleDeletePerk() {
   const id = dom.perkId.value;
   if (!id) return;
 
-  await deletePerk(id);
-  const allPerks = await getAllPerks();
-  setPerks(allPerks);
-  perkModal.hide();
+  try {
+    await deletePresetRemote(id);
+    await loadPresets();
+    perkModal.hide();
+  } catch (err) {
+    if (/HTTP 404|Not Found/i.test(err.message)) {
+      await deletePerk(id);
+      const allPerks = await getAllPerks();
+      setPerks(allPerks.map(mapLocalPreset));
+      perkModal.hide();
+      return;
+    }
+    dom.perkModelHint.textContent = `Löschen fehlgeschlagen: ${err.message}`;
+  }
 }
 
 function sortNodes(nodes) {
@@ -819,6 +981,83 @@ function hidePendingIndicator() {
   if (dom.btnSend) dom.btnSend.disabled = false;
 }
 
+function renderAuthState() {
+  const signedIn = Boolean(authState.authenticated && authState.user);
+  const isRegister = dom.authTabRegister.checked && !signedIn;
+
+  dom.authSignedIn.classList.toggle('d-none', !signedIn);
+  dom.authForm.classList.toggle('d-none', signedIn);
+  dom.btnLogout.classList.toggle('d-none', !signedIn);
+  dom.btnAuthSubmit.classList.toggle('d-none', signedIn);
+  dom.authTitleText.textContent = signedIn ? 'Konto' : 'Anmelden';
+  dom.authUsernameDisplay.textContent = signedIn ? authState.user.username : '';
+
+  dom.authButtonLabel.textContent = signedIn ? authState.user.username : 'Anmelden';
+  dom.btnAuth.title = signedIn ? `Angemeldet als ${authState.user.username}` : 'Anmelden';
+  dom.btnAuth.classList.toggle('is-authenticated', signedIn);
+
+  dom.btnAuthSubmit.textContent = isRegister ? 'Konto erstellen' : 'Anmelden';
+  dom.authHint.textContent = authState.has_users
+    ? 'Melde dich mit deinem bestehenden Konto an oder registriere ein neues.'
+    : 'Noch kein Konto vorhanden – registriere das erste Konto.';
+}
+
+async function refreshAuthState() {
+  try {
+    const data = await getAuthState();
+    authState = {
+      authenticated: Boolean(data.authenticated),
+      user: data.user || null,
+      has_users: Boolean(data.has_users),
+    };
+  } catch {
+    authState = { authenticated: false, user: null, has_users: false };
+  }
+  renderAuthState();
+}
+
+async function handleAuthSubmit(event) {
+  event.preventDefault();
+  const username = dom.authUsername.value.trim();
+  const password = dom.authPassword.value;
+  const isRegister = dom.authTabRegister.checked;
+
+  dom.authStatus.className = 'small text-muted-token';
+  dom.authStatus.textContent = isRegister ? 'Konto wird erstellt …' : 'Anmeldung läuft …';
+  dom.btnAuthSubmit.disabled = true;
+
+  try {
+    const result = isRegister
+      ? await registerRequest(username, password)
+      : await loginRequest(username, password);
+
+    authState = { authenticated: true, user: result.user || { username }, has_users: true };
+    dom.authPassword.value = '';
+    dom.authStatus.textContent = '';
+    renderAuthState();
+
+    // Data that may have been blocked before login.
+    refreshWorkspaces();
+    loadPresets();
+  } catch (err) {
+    dom.authStatus.className = 'small text-danger';
+    dom.authStatus.textContent = err.message;
+  } finally {
+    dom.btnAuthSubmit.disabled = false;
+  }
+}
+
+async function handleLogout() {
+  try {
+    await logoutRequest();
+  } catch {
+    // Ignore network errors on logout; UI state still resets locally.
+  }
+  authState = { authenticated: false, user: null, has_users: authState.has_users };
+  renderAuthState();
+  refreshWorkspaces();
+}
+
 function bindEvents() {
   dom.btnExportChat.addEventListener('click', exportActiveSessionAsMarkdown);
 
@@ -888,6 +1127,19 @@ function bindEvents() {
     });
   });
 
+  dom.authForm.addEventListener('submit', handleAuthSubmit);
+  dom.btnLogout.addEventListener('click', handleLogout);
+  dom.authTabLogin.addEventListener('change', renderAuthState);
+  dom.authTabRegister.addEventListener('change', renderAuthState);
+  dom.authModalEl.addEventListener('show.bs.modal', () => {
+    refreshAuthState();
+  });
+  window.addEventListener('bm:auth-required', () => {
+    if (!authState.authenticated) {
+      refreshAuthState().then(() => authModal.show());
+    }
+  });
+
   dom.perkModeLocal.addEventListener('change', updateUrlPresetsForMode);
   dom.perkModeExternal.addEventListener('change', updateUrlPresetsForMode);
 
@@ -921,13 +1173,8 @@ async function init() {
 
   resultsView = initResultsView();
 
-  try {
-    const perks = await getAllPerks();
-    setPerks(perks);
-  } catch (err) {
-    console.error('IndexedDB konnte nicht geladen werden:', err);
-    renderAll();
-  }
+  await loadPresets();
+  await refreshAuthState();
 
   await refreshWorkspaces();
 }

@@ -25,50 +25,22 @@ export const FILE_TYPES = [
 
 const listeners = new Set();
 
+function blankSession() {
+  return {
+    id: typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `session-${Date.now()}`,
+    title: 'Neue Sitzung',
+    createdAt: Date.now(),
+    messages: [],
+  };
+}
+
+const initialSession = blankSession();
+
 export const state = {
-  sessions: [
-    {
-      id: 'session-welcome',
-      title: 'Willkommen & Demo',
-      createdAt: Date.now(),
-      messages: [
-        {
-          id: 'msg-welcome-1',
-          role: 'assistant',
-          timestamp: new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
-          blocks: [
-            {
-              type: 'status',
-              variant: 'success',
-              label: 'Bereit',
-              detail: 'Harness-UI geladen',
-            },
-            {
-              type: 'markdown',
-              content: [
-                '### Willkommen im Agent Workspace',
-                'Jede LLM-Antwort wird automatisch aus einem **Markdown-String** sauber formatiert:',
-                '- **Fett**, *Kursiv*, ~~Durchgestrichen~~ und `Inline-Code`',
-                '- Strukturierte **Listen**, Zitate & Tabellen',
-                '- **Code-Blöcke** mit Sprach-Label und Kopier-Button',
-                '',
-                '> Tipp: Öffne links einen Arbeitsordner oder wähle rechts ein Perk/Preset aus.',
-                '',
-                '```json',
-                '{',
-                '  "status": "verified",',
-                '  "formatter": "markdown-dom",',
-                '  "storage": "IndexedDB"',
-                '}',
-                '```',
-              ].join('\n'),
-            },
-          ],
-        },
-      ],
-    },
-  ],
-  activeSessionId: 'session-welcome',
+  sessions: [initialSession],
+  activeSessionId: initialSession.id,
   perks: [],
   activePerkId: null,
   pendingAttachments: [],
@@ -89,15 +61,34 @@ try {
   const raw = localStorage.getItem(SESSION_STORAGE_KEY);
   if (raw) {
     const saved = JSON.parse(raw);
-    if (Array.isArray(saved?.sessions) && saved.sessions.length > 0) {
-      state.sessions = saved.sessions;
-      state.activeSessionId = saved.sessions.some((s) => s.id === saved.activeSessionId)
+    const restored = Array.isArray(saved?.sessions)
+      ? saved.sessions.filter((s) => s && s.id !== 'session-welcome')
+      : [];
+    if (restored.length > 0) {
+      state.sessions = restored;
+      state.activeSessionId = restored.some((s) => s.id === saved.activeSessionId)
         ? saved.activeSessionId
-        : saved.sessions[0].id;
+        : restored[0].id;
     }
   }
 } catch {
-  // Ignore corrupt local storage and keep the default welcome session.
+  // Ignore corrupt local storage and keep the default empty session.
+}
+
+// Drop the legacy demo session and always start with a fresh, empty session.
+state.sessions = state.sessions.filter((s) => s && s.id !== 'session-welcome');
+const emptySession = state.sessions.find(
+  (s) => s.title === 'Neue Sitzung' && Array.isArray(s.messages) && s.messages.length === 0
+);
+
+if (emptySession) {
+  state.activeSessionId = emptySession.id;
+  state.activeWorkspaceId = emptySession.workspaceId || null;
+} else {
+  const session = blankSession();
+  state.sessions.unshift(session);
+  state.activeSessionId = session.id;
+  state.activeWorkspaceId = null;
 }
 
 function persistSessions() {

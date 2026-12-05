@@ -302,7 +302,8 @@ export function renderPerks(listEl, indicatorEl, state, { onSelect, onEdit }) {
         <span class="badge ${isLocal ? 'badge-accent' : 'badge-surface'}">
           <i class="bi ${isLocal ? 'bi-pc-display' : 'bi-cloud'} me-1"></i>${isLocal ? 'Lokal' : 'Extern'}
         </span>
-        ${perk.apiKey ? '<span class="badge badge-surface">API Key</span>' : ''}
+        ${perk.apiKey || perk.hasApiKey ? '<span class="badge badge-surface">API Key</span>' : ''}
+        ${perk.criticModel ? '<span class="badge badge-surface">4-Augen</span>' : ''}
       </div>
       <div class="small text-secondary text-truncate" title="${escapeHtml(perk.url)}">
         <i class="bi bi-link-45deg me-1"></i>${escapeHtml(perk.url)}

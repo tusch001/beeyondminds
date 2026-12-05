@@ -67,6 +67,9 @@ async function apiRequest(url, options = {}) {
   } catch {
     data = null;
   }
+  if (resp.status === 401) {
+    window.dispatchEvent(new CustomEvent('bm:auth-required'));
+  }
   if (!resp.ok) {
     throw new Error((data && data.error) || `HTTP ${resp.status}`);
   }

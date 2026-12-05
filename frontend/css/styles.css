@@ -712,11 +712,13 @@ body {
 
 .preset-info-label {
   color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 .preset-info-name {
   color: #ffffff;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .preset-info-mode {
@@ -852,6 +854,151 @@ body {
   border-color: var(--color-border);
 }
 
+/* ==========================================================================
+   Preset Modal – übersichtliche Sections
+   ========================================================================== */
+.preset-modal-dialog {
+  max-width: 760px;
+}
+
+.preset-modal {
+  overflow: hidden;
+}
+
+.preset-modal-header {
+  padding: 1rem 1.25rem;
+  align-items: center;
+}
+
+.preset-modal-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.36), rgba(99, 102, 241, 0.2));
+  border: 1px solid var(--color-border-strong);
+  color: #e4dcff;
+}
+
+.preset-modal-body {
+  padding: 1.1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.preset-section {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.preset-section-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.7rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--color-accent-light);
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.preset-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.preset-field .form-label {
+  margin-bottom: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.preset-help {
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+
+.preset-badge {
+  font-size: 0.62rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  border-radius: 999px;
+  padding: 0.14rem 0.45rem;
+  margin-left: 0.35rem;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.preset-mode-toggle .btn {
+  font-size: 0.82rem;
+  padding: 0.45rem 0.75rem;
+}
+
+.preset-advanced {
+  border: 1px dashed var(--color-border-strong);
+  border-radius: 14px;
+  padding: 0.8rem 1rem;
+  background: rgba(15, 13, 32, 0.35);
+}
+
+.preset-advanced summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #ffffff;
+  list-style: none;
+}
+
+.preset-advanced summary::-webkit-details-marker {
+  display: none;
+}
+
+.preset-advanced[open] .preset-advanced-caret {
+  transform: rotate(180deg);
+}
+
+.preset-advanced-caret {
+  color: var(--color-text-muted);
+  transition: transform 0.2s ease;
+}
+
+.preset-modal-footer {
+  padding: 0.8rem 1.25rem;
+}
+
+@media (max-width: 576px) {
+  .preset-modal-body {
+    padding: 0.85rem;
+  }
+
+  .preset-section {
+    padding: 0.75rem;
+  }
+}
+
 .settings-placeholder {
   background: var(--color-surface);
   border: 1px dashed var(--color-border-strong);
@@ -862,6 +1009,60 @@ body {
   border: 1px solid var(--color-border);
   border-radius: 12px;
   padding: 0.6rem 0.75rem;
+}
+
+/* ==========================================================================
+   Auth (login button + modal)
+   ========================================================================== */
+.btn-icon-auth {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  padding: 0.28rem 0.7rem;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.btn-icon-auth:hover {
+  background-color: var(--color-surface-hover);
+  border-color: var(--color-border-strong);
+  color: #ffffff;
+}
+
+.btn-icon-auth.is-authenticated {
+  color: #ffffff;
+  border-color: var(--color-accent-light);
+  background: rgba(139, 92, 246, 0.24);
+}
+
+.auth-modal-dialog {
+  max-width: 440px;
+}
+
+.auth-user-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+}
+
+.auth-user-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--color-accent-subtle);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-accent-light);
+  font-size: 1.05rem;
+}
+
+.auth-mode-toggle .btn {
+  font-size: 0.82rem;
+  padding: 0.4rem 0.7rem;
 }
 
 /* ==========================================================================
