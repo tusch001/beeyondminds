@@ -109,7 +109,7 @@ Required: `name`, `data_dir`, `goal`. Optional: `scope`, `tasks` or `tasks_file`
 
 ## 6. Shared contract: backend → frontend
 The backend writes, the frontend only reads:
-- `runs/index.json` – `[{"run_id": "...", "mission": "...", "created": "...", "headline": "..."}]`
+- `runs/index.json` – `[{"run_id": "...", "mission": "...", "created": "...", "path": "<run_id>/results.json"}]`
 - `runs/<run_id>/results.json`:
 ```json
 {
