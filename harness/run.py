@@ -93,10 +93,10 @@ def _cap_context(text: str, max_chars: int) -> str:
         head_budget = max(800, max_chars - min(len(tail), max_chars // 2) - 80)
         head = text[:head_budget]
         kept_tail = tail[: max_chars - len(head) - 60]
-        return f"{head}\n... [context trimmed for small-model budget] ...\n{kept_tail}"
+        return f"{head}\n... [context trimmed to fit context budget] ...\n{kept_tail}"
     head_len = int(max_chars * 0.65)
     tail_len = max_chars - head_len - 60
-    return f"{text[:head_len]}\n... [context trimmed for small-model budget] ...\n{text[-tail_len:]}"
+    return f"{text[:head_len]}\n... [context trimmed to fit context budget] ...\n{text[-tail_len:]}"
 
 
 # ---------------------------------------------------------------------------
@@ -554,8 +554,9 @@ def _check_post_guardrails(
     orig_item: dict[str, Any],
     ds: data_tools.Dataset,
     mission: dict[str, Any],
+    allowed_web_urls: set[str] | None = None,
 ) -> tuple[str | None, list[str]]:
-    """Layer-3 deterministic Python checks: PII leak, sensitive-field leak, ID-level source grounding."""
+    """Layer-3 deterministic Python checks: PII leak, sensitive-field leak, source & URL grounding."""
     guard_status: str | None = None
     warnings: list[str] = []
 
@@ -583,13 +584,22 @@ def _check_post_guardrails(
                 warnings.append(f"Guardrail: sensitive field '{field_name}' leaked verbatim in output.")
                 guard_status = _stricter_status(guard_status, "escalated")
 
-    # Source grounding: verify cited file names (and single IDs) exist in loaded Dataset.
+    # Source grounding: verify cited file names, record IDs, and web URLs.
     known_files = set(ds.tables.keys()) | set(ds.texts.keys())
+    valid_urls = {u.strip().rstrip("/") for u in (allowed_web_urls or set()) if u}
     unknown_files: list[str] = []
     missing_ids: list[str] = []
+    unverified_urls: list[str] = []
     for src in item_result.get("sources") or []:
         src_str = str(src).strip()
-        if not src_str or src_str.lower().startswith(("web#", "http://", "https://")):
+        if not src_str:
+            continue
+        low = src_str.lower()
+        if low.startswith(("web#", "http://", "https://")):
+            url_part = src_str[4:].strip() if low.startswith("web#") else src_str
+            norm_url = url_part.rstrip("/")
+            if norm_url not in valid_urls:
+                unverified_urls.append(src_str)
             continue
         file_part, sep, id_part = src_str.partition("#")
         file_part = file_part.strip()
@@ -610,6 +620,12 @@ def _check_post_guardrails(
     if missing_ids:
         warnings.append(
             "Guardrail: cited record ID(s) not found in table: " + ", ".join(_dedup_str(missing_ids[:5]))
+        )
+        guard_status = _stricter_status(guard_status, "uncertain")
+    if unverified_urls:
+        warnings.append(
+            "Guardrail: cited web URL(s) not returned by web search (possible hallucination): "
+            + ", ".join(_dedup_str(unverified_urls[:3]))
         )
         guard_status = _stricter_status(guard_status, "uncertain")
 
@@ -640,6 +656,7 @@ def _merge_item(
     orig_item: dict[str, Any],
     ds: data_tools.Dataset,
     mission: dict[str, Any],
+    allowed_web_urls: set[str] | None = None,
 ) -> dict[str, Any]:
     solve_status = _derive_solve_status(solve)
     critic_status: str | None = None
@@ -710,7 +727,9 @@ def _merge_item(
         "open_points": open_points,
     }
 
-    guard_status, guard_warnings = _check_post_guardrails(merged, orig_item, ds, mission)
+    guard_status, guard_warnings = _check_post_guardrails(
+        merged, orig_item, ds, mission, allowed_web_urls=allowed_web_urls
+    )
     if guard_warnings:
         merged["contra"] = _dedup_str(merged["contra"] + guard_warnings)
     if guard_status:
@@ -875,20 +894,26 @@ def run(
     update runs/index.json. Returns run_id."""
     if mission_path:
         mission = _load_mission(mission_path)
+        web_search_enabled = bool(web_search) if web_search is not None else bool(mission.get("web_search", False))
     elif question:
+        web_search_enabled = bool(web_search) if web_search is not None else False
         folder_name = Path(data_dir).name if data_dir else "adhoc_qa"
+        cite_rule = (
+            "Cite every factual claim with file#id or web#<url> returned in a WEB SEARCH round."
+            if web_search_enabled
+            else "Cite every factual claim with file#id; never invent web# URLs when web search is disabled."
+        )
         mission = {
             "name": f"qa_{folder_name}",
             "data_dir": data_dir or "",
             "goal": f"Answer the user question accurately and verify all facts: {question}",
-            "rules": ["Cite every factual claim with file#id or web#<url>."],
+            "rules": [cite_rule],
         }
     else:
         raise ValueError("Provide either --mission <path> or --question <text>.")
 
     mission_name = str(mission["name"])
     resolved_data_dir = _resolve_path(data_dir or str(mission.get("data_dir") or "")) if (data_dir or mission.get("data_dir")) else None
-    web_search_enabled = bool(web_search) if web_search is not None else bool(mission.get("web_search", False))
 
     created = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
     if resume:
@@ -899,7 +924,7 @@ def run(
     run_dir = RUNS_DIR / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
 
-    # Determine worker count & context budget (optimized for 1.7B-4B local models on laptops).
+    # Determine worker count & context budget (one generous default; tune for your model via LLM_MAX_CONTEXT_CHARS).
     solve_model = _step_model(mission, "solve", model)
     explore_model = _step_model(mission, "explore", model)
     critic_model = _step_model(mission, "critic", model)
@@ -907,8 +932,7 @@ def run(
     if workers is None:
         workers = 1 if solve_cfg["local"] else 2
     workers = max(1, workers)
-    default_ctx_cap = 6000 if solve_cfg["local"] else 24000
-    max_context_chars = int(os.getenv("LLM_MAX_CONTEXT_CHARS", str(default_ctx_cap)))
+    max_context_chars = int(os.getenv("LLM_MAX_CONTEXT_CHARS", "24000"))
 
     # 0. Load data, profile, checks & approved knowledge (optional for pure web Q&A)
     if resolved_data_dir and resolved_data_dir.exists():
@@ -928,12 +952,17 @@ def run(
         knowledge = ""
 
     if question:
+        ac = (
+            "Factually verified with explicit sources (file#id or web#<url> from actual WEB SEARCH results)."
+            if web_search_enabled
+            else "Factually verified with explicit local sources (file#id) or explicitly marked uncertain if no data is available. Do not invent web URLs."
+        )
         tasks = [
             {
                 "id": "Q1",
                 "task_id": "Q1",
                 "task": question.strip(),
-                "acceptance_criteria": "Factually verified with explicit sources (file#id or web#<url>).",
+                "acceptance_criteria": ac,
             }
         ]
     else:
@@ -1152,11 +1181,29 @@ def run(
         _write_json(search_path, all_searches)
 
     # 4. Deterministic Merge + Post-Guardrails -> results.json
+    search_urls_by_key: dict[str, set[str]] = {}
+    for s_rec in all_searches:
+        s_key = f"{s_rec.get('task_id')}::{s_rec.get('item_id')}"
+        urls = search_urls_by_key.setdefault(s_key, set())
+        for hit in s_rec.get("results") or []:
+            u = str(hit.get("url") or "").strip()
+            if u:
+                urls.add(u)
+
     merged_items: list[dict[str, Any]] = []
     neutralized_traps: list[dict[str, Any]] = []
     for t_obj, it_obj, ans_obj in solved_records:
         key = f"{t_obj['id']}::{ans_obj.get('id')}"
-        merged_items.append(_merge_item(ans_obj, critics_by_key.get(key), it_obj, ds, mission))
+        merged_items.append(
+            _merge_item(
+                ans_obj,
+                critics_by_key.get(key),
+                it_obj,
+                ds,
+                mission,
+                allowed_web_urls=search_urls_by_key.get(key, set()),
+            )
+        )
         for inj in _as_list_of_str(ans_obj.get("_injections_neutralized")):
             neutralized_traps.append(
                 {
@@ -1238,7 +1285,7 @@ def main() -> None:
     p.add_argument("--model", default=None, help="override LLM_MODEL for all steps")
     p.add_argument("--resume", default=None, help="existing run_id to resume from checkpoints")
     p.add_argument("--skip-critic", action="store_true", help="skip CRITIC step (dev mode)")
-    p.add_argument("--workers", type=int, default=None, help="parallel workers (default: 1 local, 4 cloud)")
+    p.add_argument("--workers", type=int, default=None, help="parallel workers (default: 1 local, 2 cloud)")
     a = p.parse_args()
     if not a.mission and not a.question:
         p.error("Provide --mission <yaml> or --question <text>.")
