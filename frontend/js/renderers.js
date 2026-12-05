@@ -1,0 +1,275 @@
+import { FILE_TYPES, getActivePerk, getActiveSession } from './state.js';
+
+function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatFileSize(bytes) {
+  if (!bytes && bytes !== 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Modular registry for dynamic message blocks inside each <li>.
+ * Easily extensible: register a new block type by adding a key here.
+ */
+export const MESSAGE_BLOCK_RENDERERS = {
+  text(block) {
+    const p = document.createElement('p');
+    p.className = 'mb-0';
+    p.style.whiteSpace = 'pre-wrap';
+    p.textContent = block.content || '';
+    return p;
+  },
+
+  code(block) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'msg-block-code';
+
+    const header = document.createElement('div');
+    header.className = 'msg-block-code-header d-flex align-items-center justify-content-between';
+
+    const lang = document.createElement('span');
+    lang.textContent = block.language || 'code';
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-link btn-sm text-secondary text-decoration-none p-0';
+    copyBtn.innerHTML = '<i class="bi bi-clipboard me-1"></i>Kopieren';
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(block.content || '');
+        copyBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>Kopiert';
+        setTimeout(() => {
+          copyBtn.innerHTML = '<i class="bi bi-clipboard me-1"></i>Kopieren';
+        }, 1400);
+      } catch {
+        // Clipboard API may be unavailable on non-HTTPS origins
+      }
+    });
+
+    header.append(lang, copyBtn);
+
+    const pre = document.createElement('pre');
+    const code = document.createElement('code');
+    code.textContent = block.content || '';
+    pre.appendChild(code);
+
+    wrapper.append(header, pre);
+    return wrapper;
+  },
+
+  attachments(block) {
+    const container = document.createElement('div');
+    container.className = 'd-flex flex-wrap gap-1';
+
+    for (const file of block.files || []) {
+      const chip = document.createElement('span');
+      chip.className = 'msg-attachment-chip';
+      chip.innerHTML = `
+        <i class="bi ${escapeHtml(file.icon || 'bi-paperclip')}"></i>
+        <span>${escapeHtml(file.name)}</span>
+        ${file.size ? `<span class="text-secondary">${escapeHtml(formatFileSize(file.size))}</span>` : ''}
+      `;
+      container.appendChild(chip);
+    }
+    return container;
+  },
+
+  status(block) {
+    const variantMap = {
+      success: 'text-bg-success',
+      warning: 'text-bg-warning',
+      danger: 'text-bg-danger',
+      info: 'text-bg-info',
+    };
+    const badgeClass = variantMap[block.variant] || 'text-bg-secondary';
+
+    const row = document.createElement('div');
+    row.className = 'd-flex align-items-center gap-2 small';
+    row.innerHTML = `
+      <span class="badge ${badgeClass}">${escapeHtml(block.label || 'Status')}</span>
+      ${block.detail ? `<span class="text-secondary">${escapeHtml(block.detail)}</span>` : ''}
+    `;
+    return row;
+  },
+};
+
+export function renderFileTypeDropdown(menuEl, onSelectType) {
+  menuEl.innerHTML = '';
+  for (const type of FILE_TYPES) {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dropdown-item d-flex align-items-center gap-2';
+    btn.innerHTML = `<i class="bi ${escapeHtml(type.icon)}"></i><span>${escapeHtml(type.label)}</span>`;
+    btn.addEventListener('click', () => onSelectType(type));
+    li.appendChild(btn);
+    menuEl.appendChild(li);
+  }
+}
+
+export function renderSessions(listEl, state, { onSelect, onDelete }) {
+  listEl.innerHTML = '';
+
+  for (const session of state.sessions) {
+    const li = document.createElement('li');
+    const isActive = session.id === state.activeSessionId;
+
+    const item = document.createElement('div');
+    item.className = `session-item d-flex align-items-center justify-content-between gap-2 ${isActive ? 'active' : ''}`;
+    item.setAttribute('role', 'button');
+
+    const label = document.createElement('span');
+    label.className = 'text-truncate small d-flex align-items-center gap-2 min-w-0';
+    label.innerHTML = `<i class="bi bi-chat-left-text text-secondary flex-shrink-0"></i><span class="text-truncate">${escapeHtml(session.title)}</span>`;
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-link btn-sm p-0 text-secondary session-delete-btn';
+    delBtn.title = 'Sitzung löschen';
+    delBtn.innerHTML = '<i class="bi bi-trash"></i>';
+    delBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onDelete(session.id);
+    });
+
+    item.addEventListener('click', () => onSelect(session.id));
+    item.append(label, delBtn);
+    li.appendChild(item);
+    listEl.appendChild(li);
+  }
+}
+
+export function renderMessages(listEl, emptyEl, titleEl, scrollContainer) {
+  const session = getActiveSession();
+  titleEl.textContent = session ? session.title : 'Neue Sitzung';
+
+  listEl.innerHTML = '';
+
+  if (!session || session.messages.length === 0) {
+    emptyEl.classList.remove('d-none');
+    return;
+  }
+
+  emptyEl.classList.add('d-none');
+
+  for (const msg of session.messages) {
+    const li = document.createElement('li');
+    li.className = `chat-message role-${msg.role}`;
+    li.dataset.messageId = msg.id;
+
+    const bubble = document.createElement('div');
+    bubble.className = 'message-bubble d-flex flex-column gap-2';
+
+    for (const block of msg.blocks || []) {
+      const renderer = MESSAGE_BLOCK_RENDERERS[block.type];
+      if (renderer) {
+        bubble.appendChild(renderer(block));
+      }
+    }
+
+    const meta = document.createElement('div');
+    meta.className = 'message-meta';
+    meta.textContent = `${msg.role === 'user' ? 'Du' : 'Assistent'} · ${msg.timestamp || ''}`;
+
+    li.append(bubble, meta);
+    listEl.appendChild(li);
+  }
+
+  scrollContainer.scrollTop = scrollContainer.scrollHeight;
+}
+
+export function renderPendingAttachments(containerEl, attachments, onRemove) {
+  containerEl.innerHTML = '';
+
+  for (const item of attachments) {
+    const chip = document.createElement('span');
+    chip.className = 'msg-attachment-chip';
+    chip.innerHTML = `
+      <i class="bi ${escapeHtml(item.icon)}"></i>
+      <span class="text-truncate" style="max-width: 160px;">${escapeHtml(item.name)}</span>
+    `;
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'btn-close btn-close-white ms-1';
+    removeBtn.style.fontSize = '0.55rem';
+    removeBtn.ariaLabel = 'Anhang entfernen';
+    removeBtn.addEventListener('click', () => onRemove(item.id));
+
+    chip.appendChild(removeBtn);
+    containerEl.appendChild(chip);
+  }
+}
+
+export function renderPerks(listEl, indicatorEl, state, { onSelect, onEdit }) {
+  listEl.innerHTML = '';
+
+  const activePerk = getActivePerk();
+  indicatorEl.textContent = activePerk ? activePerk.name : 'Kein Preset';
+
+  if (state.perks.length === 0) {
+    listEl.innerHTML = `
+      <div class="text-center text-secondary small py-4 px-2 border border-secondary-subtle rounded-3">
+        <i class="bi bi-sliders fs-4 d-block mb-2"></i>
+        Noch keine Perks/Presets gespeichert.<br />
+        Klicke oben auf <strong>Neu</strong>, um eines anzulegen.
+      </div>
+    `;
+    return;
+  }
+
+  for (const perk of state.perks) {
+    const isActive = perk.id === state.activePerkId;
+    const isLocal = perk.mode === 'local';
+
+    const card = document.createElement('div');
+    card.className = `perk-card ${isActive ? 'active' : ''}`;
+    card.addEventListener('click', () => onSelect(perk.id));
+
+    card.innerHTML = `
+      <div class="d-flex align-items-start justify-content-between gap-2 mb-1">
+        <div class="fw-semibold small text-truncate">${escapeHtml(perk.name)}</div>
+        <button
+          type="button"
+          class="btn btn-sm btn-icon p-1 lh-1 flex-shrink-0 btn-edit-perk"
+          title="Bearbeiten"
+          aria-label="Perk bearbeiten"
+        >
+          <i class="bi bi-pencil"></i>
+        </button>
+      </div>
+      <div class="d-flex align-items-center gap-2 mb-2">
+        <span class="badge ${isLocal ? 'text-bg-success' : 'text-bg-primary'}">
+          <i class="bi ${isLocal ? 'bi-pc-display' : 'bi-cloud'} me-1"></i>${isLocal ? 'Lokal' : 'Extern'}
+        </span>
+        ${perk.apiKey ? '<span class="badge text-bg-dark border border-secondary-subtle">API Key</span>' : ''}
+      </div>
+      <div class="small text-secondary text-truncate" title="${escapeHtml(perk.url)}">
+        <i class="bi bi-link-45deg me-1"></i>${escapeHtml(perk.url)}
+      </div>
+      ${
+        perk.workdir
+          ? `<div class="small text-secondary text-truncate mt-1" title="${escapeHtml(perk.workdir)}">
+               <i class="bi bi-folder2 me-1"></i>${escapeHtml(perk.workdir)}
+             </div>`
+          : ''
+      }
+    `;
+
+    card.querySelector('.btn-edit-perk').addEventListener('click', (e) => {
+      e.stopPropagation();
+      onEdit(perk);
+    });
+
+    listEl.appendChild(card);
+  }
+}
