@@ -1093,6 +1093,19 @@ Keys and presets can also be managed via the backend SQLite store (`runs/config.
 - 1-click starter templates: `GET /api/presets/templates` · `POST /api/presets/templates/<id>`
 - Custom presets & global settings: `/api/presets` · `/api/settings`
 
+#### 5. Web Search (opt-in)
+
+Web search is **off by default** and only used when explicitly enabled (`--web-search`, mission `web_search: true`, or UI toggle). Provider auto-selection:
+
+| Priority | Provider | Quality | Setup |
+|---|---|---|---|
+| 1 | Brave Search | Full web index | `BRAVE_API_KEY` |
+| 2 | Tavily | AI extracts | `TAVILY_API_KEY` |
+| 3 | SearXNG | Self-hosted | `SEARXNG_URL=http://localhost:8888` |
+| 4 | Wikipedia API | **Limited** (encyclopedia, not live web) | zero config |
+
+For daily use, set a Brave/Tavily key in `.env` (or `POST /api/settings`). The Wikipedia fallback is useful for definitions/history but weak for current product or market facts; `GET /api/health` reports the active provider and quality.
+
 ---
 
 ### 17. Running a Mission

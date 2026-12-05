@@ -42,6 +42,7 @@ if str(HARNESS_DIR) not in sys.path:
 
 import llm  # noqa: E402
 import run as harness_run  # noqa: E402
+import search  # noqa: E402
 import store  # noqa: E402
 
 _RUN_LOCK = threading.Lock()
@@ -245,6 +246,29 @@ def _resolve_data_dir(workdir: str) -> str | None:
     return str(candidate) if _is_within(candidate, DATA_DIR) and candidate.is_dir() else None
 
 
+def _load_search_meta(run_dir: Path) -> dict[str, Any]:
+    """Return provider names and quality flag from a run's searches.json."""
+    meta: dict[str, Any] = {"providers": [], "limited": False}
+    path = run_dir / "searches.json"
+    if not path.exists():
+        return meta
+    try:
+        records = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return meta
+    providers: list[str] = []
+    for rec in records if isinstance(records, list) else []:
+        if not isinstance(rec, dict):
+            continue
+        provider = str(rec.get("provider") or "").strip()
+        if provider and provider not in providers:
+            providers.append(provider)
+        if str(rec.get("quality") or "") == "limited" or "wikipedia" in provider:
+            meta["limited"] = True
+    meta["providers"] = providers
+    return meta
+
+
 def _load_search_titles(run_dir: Path) -> dict[str, str]:
     """Map normalized web URLs from searches.json to their result titles."""
     titles: dict[str, str] = {}
@@ -313,6 +337,7 @@ def _format_markdown(results: dict[str, Any], run_dir: Path | None = None) -> st
     summary = results.get("summary") or {}
     traps = results.get("traps") or []
     titles = _load_search_titles(run_dir) if run_dir else {}
+    search_meta = _load_search_meta(run_dir) if run_dir else {"providers": [], "limited": False}
     lines: list[str] = []
 
     if items:
@@ -350,9 +375,16 @@ def _format_markdown(results: dict[str, Any], run_dir: Path | None = None) -> st
                 web_urls.append(str(src))
     if web_urls:
         lines.append("")
-        lines.append("**Web-Quellen (extern, ungeprüft):**")
+        provider_label = ", ".join(search_meta["providers"]) or "web"
+        lines.append(f"**Web-Quellen ({provider_label}, extern, ungeprüft):**")
         for link in dict.fromkeys(_web_link(u, titles) for u in web_urls):
             lines.append(f"- {link}")
+        if search_meta["limited"]:
+            lines.append("")
+            lines.append(
+                "> Hinweis: Wikipedia-Fallback aktiv (keine Live-Websuche). "
+                "Aktuelle Produkt-/Marktfakten können fehlen – für tägliche Nutzung Brave/Tavily/SearXNG konfigurieren."
+            )
 
     if traps:
         lines.append("")
@@ -580,6 +612,10 @@ class HarnessHandler(SimpleHTTPRequestHandler):
         if path == "/api/health":
             missions = [m.name for m in sorted(MISSIONS_DIR.glob("*.yaml")) if not m.name.startswith("_")]
             data_dirs = [d.name for d in sorted(DATA_DIR.iterdir()) if d.is_dir()] if DATA_DIR.exists() else []
+            try:
+                search_provider = search._select_provider()
+            except Exception:
+                search_provider = "unknown"
             self._send_json(
                 {
                     "ok": True,
@@ -587,6 +623,10 @@ class HarnessHandler(SimpleHTTPRequestHandler):
                     "data_dirs": data_dirs,
                     "providers": llm.PROVIDER_BASE_URLS,
                     "active_models": _safe_step_summary(),
+                    "search": {
+                        "provider": search_provider,
+                        "quality": "limited" if "wikipedia" in search_provider else "full",
+                    },
                 }
             )
             return
