@@ -20,8 +20,8 @@ Milestone = what must work before the next phase starts.
 - [x] fail-safe per item, `--limit`, `--resume`, `--question`, `--data-dir`, `--web-search`, small-model context cap
 - [x] `search.py`: corporate-secure opt-in web search (Brave / Tavily / SearXNG / Wikipedia zero-config fallback) + outbound DLP PII filter
 - [x] `server.py` + `frontend/js/app.js`: hardened local server (`frontend/`-only root, endpoint/path allowlists, `/api/health`, `/api/runs`, `/api/runs/<id>`, `/api/run`, `/api/chat`) + live chat connection
-- [~] `frontend` + `backend` lokal zusammengeführt; **Push + Merge nach `main` steht noch aus**
-- [ ] `git push origin backend` und `backend` → `main` mergen/pushen (Abgabe!)
+- [x] `frontend` + `backend` zusammengeführt und nach `main` gepusht (`632731c`) – Backend + Frontend-UI + Results-Viewer auf einem Stand
+- [x] `git push origin backend` + `backend` → `main` gemerged/gepusht (Abgabe)
 
 **Phase 5 – backend store & final demo runs**
 - [x] `sqlite3`-Store (`runs/config.db`, keine neue Dependency) für Model-Presets, Keys & Workspaces + `/api/presets`, `/api/settings`, `/api/workspaces` (Keys nur maskiert zum Frontend)
