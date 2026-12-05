@@ -18,16 +18,19 @@ cd beeyondminds
 pip install -r requirements.txt
 cp .env.example .env          # add the API key (sent privately)
 python harness/run.py --mission missions/uc1_sales_kpis.yaml --limit 3
+
+# Web UI + API server (chat, workspaces, results viewer):
+python harness/server.py      # http://127.0.0.1:8765/
 ```
 
 ### Layout
 ```
-harness/    core (same for every topic): rules.md, prompts/, run.py, llm.py, data_tools.py
+harness/    core (same for every topic): rules.md, prompts/, run.py, llm.py, data_tools.py, store.py, server.py, search.py
 missions/   one YAML per topic (_template.yaml + examples)
 data/       datasets, one folder per topic (examples: uc1_sales_kpis, uc2_service_reports, uc3_customer_emails)
 wiki/       approved knowledge, reused across runs
-runs/       outputs (gitignored, except runs/examples/)
-frontend/   read-only results viewer
+runs/       outputs (gitignored, except runs/examples/); local SQLite config + workspaces
+frontend/   web UI: chat, workspaces, results viewer (backend results stay read-only)
 ```
 
 
@@ -773,11 +776,11 @@ Confidence values represent model assessments and should not be interpreted as c
 
 ### 12. Frontend and Human Handover
 
-The frontend is designed as a read-only results viewer.
+The web UI combines a **chat workspace** (chat, workspaces, presets/settings, live runs) with a **read-only results viewer** (runs, items, traps, decisions, critic, verification). Execution results always come from the backend; the frontend never recomputes business logic.
 
 Its purpose is to make the agent's work understandable without requiring users to inspect prompts, Python code, or individual JSON files.
 
-The planned interface includes:
+The current interface includes:
 
 #### Execution Overview
 
@@ -966,7 +969,7 @@ beeyondminds/
 | `data/` | Original business datasets |
 | `wiki/` | Approved reusable knowledge |
 | `runs/` | Generated execution artifacts |
-| `frontend/` | Domain-independent results viewer |
+| `frontend/` | Chat UI, workspaces, domain-independent results viewer |
 | `PROJECT_PROMPT.md` | Architecture and shared technical interfaces |
 | `AGENTS.md` | Instructions for AI-assisted development |
 | `TODO.md` | Development milestones and responsibilities |
@@ -1210,30 +1213,32 @@ The harness ships with three levels of VS Code support. **Full step-by-step setu
 
 ### 18. Viewing Results
 
-The frontend is designed to consume the generated results through a local static web server.
-
-From the repository root:
+The local server serves the web UI and the read-only results API:
 
 ```bash
-python -m http.server 8000 --bind 127.0.0.1
+python harness/server.py
+# or: .\.venv\Scripts\python.exe harness\server.py  (Windows)
 ```
 
 Open:
 
 ```text
-http://localhost:8000/frontend/
+http://127.0.0.1:8765/
 ```
 
-During frontend development, example results can be used:
+Views:
+- **Chat** – start runs, choose workspace/preset, see live progress and markdown answers
+- **Ergebnisse** – run picker, summary, items (answer, sources, pro/contra, critic, verify), traps, decisions
+- API: `GET /api/runs`, `GET /api/runs/<run_id>`, `GET /api/workspaces`, `GET /api/health`
+
+Fallback example data (if no real runs exist) is in:
 
 ```text
 runs/examples/index.example.json
 runs/examples/results.example.json
 ```
 
-The static server is intended for local development.
-
-It is not a production deployment architecture and should not be exposed publicly with sensitive mission data.
+The server binds to `127.0.0.1` only. It is a local delivery architecture, not a hardened production deployment, and should not be exposed publicly with sensitive mission data.
 
 ---
 
@@ -1386,13 +1391,13 @@ Regression test coverage should be expanded whenever new anomalies are discovere
 | Structured outputs | JSON |
 | Usage logging | JSON Lines |
 | Knowledge storage | Markdown and JSON Lines |
-| Frontend | Read-only web interface |
+| Frontend | Local web UI: chat + read-only results viewer |
 
 The project deliberately avoids unnecessary infrastructure dependencies.
 
 The MVP architecture does not require:
 
-- A database
+- A server database (a local stdlib `sqlite3` config store is used for presets, keys, workspaces and auth; execution results stay file-based)
 - A vector database
 - A distributed agent framework
 - A dedicated orchestration server

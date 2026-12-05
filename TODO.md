@@ -20,7 +20,8 @@ Milestone = what must work before the next phase starts.
 - [x] fail-safe per item, `--limit`, `--resume`, `--question`, `--data-dir`, `--web-search`, small-model context cap
 - [x] `search.py`: corporate-secure opt-in web search (Brave / Tavily / SearXNG / Wikipedia zero-config fallback) + outbound DLP PII filter
 - [x] `server.py` + `frontend/js/app.js`: hardened local server (`frontend/`-only root, endpoint/path allowlists, `/api/health`, `/api/runs`, `/api/runs/<id>`, `/api/run`, `/api/chat`) + live chat connection
-- [x] merge `backend` + `frontend` → `main`
+- [~] `frontend` + `backend` lokal zusammengeführt; **Push + Merge nach `main` steht noch aus**
+- [ ] `git push origin backend` und `backend` → `main` mergen/pushen (Abgabe!)
 
 **Phase 5 – backend store & final demo runs**
 - [x] `sqlite3`-Store (`runs/config.db`, keine neue Dependency) für Model-Presets, Keys & Workspaces + `/api/presets`, `/api/settings`, `/api/workspaces` (Keys nur maskiert zum Frontend)
@@ -44,7 +45,7 @@ Milestone = what must work before the next phase starts.
 - [x] `PITCH.md` erstellt
 
 **Offen bis Pitch**
-- [ ] `PITCH.md` kurz mit dem finalen Stand abgleichen (Websuche + DLP + 3-Schichten-Injection-Schutz + Live-UI auf `http://127.0.0.1:8765/`)
+- [x] `PITCH.md` kurz mit dem finalen Stand abgeglichen (Websuche + DLP + 3-Schichten-Injection-Schutz + Live-UI auf `http://127.0.0.1:8765/`)
 - [ ] Optional: `demo_expense_audit.yaml` Trap-Hinweise aus `rules`/`open_questions` straffen, falls die Demo-Falle komplett überraschend wirken soll
 
 ---
@@ -56,7 +57,8 @@ Milestone = what must work before the next phase starts.
   - [x] Run-Auswahl + Summary (`verified` / `uncertain` / `escalated`, `traps_found`, Tokens, Kosten)
   - [x] Item-Liste + Detail (Antwort, Konfidenz, Methode, Quellen, Pro/Contra, offene Punkte)
 - [ ] Info-Hinweis im Settings-Modal bei lokalem Preset: „Lokale Modelle können leistungs-/intelligenzseitig begrenzt sein“ (nur Hinweis, kein Hardblock)
-- [ ] (sobald Backend-Store steht) Presets auf `GET/POST/DELETE /api/presets` umstellen – Keys nicht mehr im Browser (IndexedDB) persistieren
+- [ ] Presets auf `GET/POST/DELETE /api/presets` umstellen – Keys nicht mehr im Browser (IndexedDB) persistieren
+- [ ] Login-Screen an `/api/auth/*` anbinden (Register/Login/Logout)
 
 ## Julia – Frontend (`frontend/`) – tasks assigned by Fabi
 - [x] **Traps-View** (gruppiert nach `type` mit `where` & `handling` aus `GET /api/runs/<run_id>`)
