@@ -23,6 +23,19 @@ python harness/run.py --mission missions/uc1_sales_kpis.yaml --limit 3
 python harness/server.py      # http://127.0.0.1:8765/
 ```
 
+> **401 / “User not found”**: the API key is missing, still a placeholder, or an exported
+> `LLM_API_KEY` shell variable overrides `.env`. Check with:
+> ```bash
+> python - <<'PY'
+> import sys; sys.path.insert(0, "harness")
+> import llm
+> c = llm.resolve_config("solve")
+> print(c["base_url"], c["model"], "key_set=", bool(c["api_key"]))
+> PY
+> ```
+> Then set a real key in `beeyondminds/.env` (`LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`) and
+> `unset LLM_API_KEY LLM_BASE_URL LLM_PROVIDER LLM_MODEL` in the shell if needed.
+
 ### Layout
 ```
 harness/    core (same for every topic): rules.md, prompts/, run.py, llm.py, data_tools.py, store.py, server.py, search.py
