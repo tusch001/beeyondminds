@@ -108,11 +108,12 @@ def _format_markdown(results: dict[str, Any]) -> str:
             lines.append(f"**Methode:** {it['method']}")
         if it.get("sources"):
             lines.append("**Quellen:** " + ", ".join(f"`{s}`" for s in it["sources"]))
+        has_contra = bool(it.get("contra"))
         if it.get("pro"):
             lines.append("")
-            lines.append("**Pro:**")
+            lines.append("**Pro:**" if has_contra else "**Belege / Fakten:**")
             lines.extend(f"- {p}" for p in it["pro"])
-        if it.get("contra"):
+        if has_contra:
             lines.append("")
             lines.append("**Contra / Guardrails:**")
             lines.extend(f"- {c}" for c in it["contra"])
