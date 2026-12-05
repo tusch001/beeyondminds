@@ -120,9 +120,18 @@ The repo already ships `.vscode/mcp.json`:
 
 ### Automatic (VS Code 1.102+)
 
-1. Open the repo folder in VS Code.
+1. Open the **beeyondminds repo folder** in VS Code (not another project folder such as `WebDevFrontend`).
+   `.vscode/mcp.json` is workspace-local; if you open a different folder, the server is not loaded.
 2. Reload the window once (`Developer: Reload Window`).
 3. Open Chat → **Configure Tools** (tools icon) → enable **beeyondminds-harness**.
+
+If you want to use it from another workspace, run **MCP: Add Server** there and point it at the
+absolute path of this repo (`<repo>/.venv/Scripts/python.exe`, `<repo>/harness/mcp_server.py`).
+
+> **Browser presets ≠ MCP presets:** the web UI stores presets in the browser's IndexedDB, while the
+> MCP server reads the local SQLite store (`runs/config.db`). Use `apply_preset_template` or
+> `POST /api/presets` first, or let `run_mission` use `.env` defaults. Otherwise `list_presets` can
+> be empty even though the web UI shows presets.
 
 ### Manual via UI
 
@@ -197,7 +206,9 @@ The VS Code model picker selects the model for the *agent*; the harness preset i
 | Custom endpoint model not listed | Re-open **Manage Language Models**, check Base URL ends with `/v1`, API key valid, model ID exact |
 | 401/403 | Wrong key or provider blocks the model; test with `curl`/`python` against the same base URL |
 | 404 model | Model ID invalid (e.g. `deepseek-flash`, not `deepseek-flash-2026`) |
-| MCP tools missing | Reload window; check **Output → MCP**; run `python harness/mcp_server.py` manually |
+| MCP tools missing | Reload window; check **Output → MCP**; run `python harness/mcp_server.py` manually. Ensure VS Code is opened on **this** repo, or add the server globally with absolute paths |
+| Tool not used in chat | Use **Agent Mode**, enable the tools, and ask explicitly: *“Call beeyondminds-harness `list_missions`.”* A normal chat answer is not a harness run |
+| `list_presets` empty | Browser presets are in IndexedDB; MCP reads SQLite. Create one via `apply_preset_template` or `/api/presets` |
 | MCP Python error | `.vscode/mcp.json` must point to the project `.venv` Python; install `requirements.txt` |
 | Port busy | Harness server picks the next port; check terminal, or stop the old `python harness/server.py` |
 | UI shows old JS | Harness serves static files with `Cache-Control: no-store`; hard-refresh once (`Ctrl+F5`) |
