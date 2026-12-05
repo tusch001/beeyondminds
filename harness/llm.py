@@ -1,15 +1,372 @@
 """Model access – owner: Nicolas.
 
-OpenAI-compatible client: works with OpenRouter (cloud) and llama.cpp / Ollama (local) via LLM_BASE_URL.
+OpenAI-compatible client: works with local servers (llama.cpp, Ollama, LM Studio)
+and cloud APIs (OpenRouter, DeepSeek, Z.AI, OpenCode, OpenAI, or any custom base URL).
 Every call is logged to runs/<run_id>/usage.jsonl (see PROJECT_PROMPT.md 5.5).
 """
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from dotenv import load_dotenv
+from openai import BadRequestError, OpenAI
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+RUNS_DIR = REPO_ROOT / "runs"
+
+# Load .env once without overriding already exported environment variables.
+load_dotenv(REPO_ROOT / ".env", override=False)
+
+PROVIDER_BASE_URLS: dict[str, str] = {
+    "local": "http://localhost:8080/v1",
+    "llamacpp": "http://localhost:8080/v1",
+    "llama.cpp": "http://localhost:8080/v1",
+    "ollama": "http://localhost:11434/v1",
+    "lmstudio": "http://localhost:1234/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+    "deepseek": "https://api.deepseek.com/v1",
+    "zai": "https://api.z.ai/api/paas/v4",
+    "z.ai": "https://api.z.ai/api/paas/v4",
+    "zhipu": "https://api.z.ai/api/paas/v4",
+    "opencode": "https://opencode.ai/zen/v1",
+    "openai": "https://api.openai.com/v1",
+}
+
+# Abstract role names allowed in mission YAML `models:` blocks.
+MODEL_ROLE_ALIASES = {"cheap", "default", "strong", "strong_other_family"}
+
+_CLIENT_LOCK = threading.Lock()
+_LOG_LOCK = threading.Lock()
+_CLIENTS: dict[tuple[str, str, float], OpenAI] = {}
+_NO_JSON_MODE: set[tuple[str, str]] = set()
+
+_THINK_RE = re.compile(r"<think>.*?</think>", flags=re.DOTALL | re.IGNORECASE)
+_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", flags=re.DOTALL | re.IGNORECASE)
 
 
-def chat(system: str, user: str, *, step: str, run_id: str, model: str | None = None) -> dict:
+def is_local_endpoint(base_url: str) -> bool:
+    """Return True when base_url points to a local server (llama.cpp, Ollama, etc.)."""
+    host = (urlparse(base_url).hostname or "").lower()
+    return host in {"localhost", "127.0.0.1", "0.0.0.0", "::1"} or host.endswith(".local")
+
+
+def _step_env_prefix(step: str) -> str:
+    base = re.split(r"[^a-zA-Z0-9]+", step.strip().lower())[0]
+    if base in {"explore", "solve", "critic"}:
+        return f"LLM_{base.upper()}"
+    return "LLM"
+
+
+def resolve_config(step: str, model: str | None = None) -> dict[str, Any]:
+    """Resolve provider base_url, api_key, model and timeout for a pipeline step.
+
+    Priority:
+      - Step-specific env vars (e.g. LLM_CRITIC_BASE_URL / _PROVIDER / _API_KEY / _MODEL)
+      - Global env vars (LLM_BASE_URL / LLM_PROVIDER / LLM_API_KEY / LLM_MODEL)
+      - Explicit `model` arg overrides env unless it is an abstract mission alias
+        ("cheap", "default", "strong_other_family").
+    """
+    prefix = _step_env_prefix(step)
+
+    provider = (
+        os.getenv(f"{prefix}_PROVIDER")
+        or os.getenv("LLM_PROVIDER")
+        or ""
+    ).strip().lower()
+
+    base_url = (
+        os.getenv(f"{prefix}_BASE_URL")
+        or os.getenv("LLM_BASE_URL")
+        or PROVIDER_BASE_URLS.get(provider, "")
+        or PROVIDER_BASE_URLS["openrouter"]
+    ).strip()
+
+    local = is_local_endpoint(base_url)
+
+    api_key = (
+        os.getenv(f"{prefix}_API_KEY")
+        or os.getenv("LLM_API_KEY")
+        or ("local" if local else "")
+    ).strip()
+
+    # Resolve model name: handle abstract role aliases from mission YAMLs cleanly.
+    resolved_model: str
+    if model and model.strip().lower() not in MODEL_ROLE_ALIASES:
+        resolved_model = model.strip()
+    else:
+        alias = (model or "").strip().lower()
+        alias_env = {
+            "cheap": os.getenv("LLM_MODEL_CHEAP"),
+            "strong": os.getenv("LLM_MODEL_STRONG"),
+            "strong_other_family": os.getenv("LLM_MODEL_STRONG") or os.getenv("LLM_CRITIC_MODEL"),
+        }.get(alias)
+        resolved_model = (
+            os.getenv(f"{prefix}_MODEL")
+            or alias_env
+            or os.getenv("LLM_MODEL")
+            or ("local-model" if local else "deepseek/deepseek-chat")
+        ).strip()
+
+    default_timeout = 180.0 if local else 90.0
+    timeout = float(os.getenv("LLM_TIMEOUT", str(default_timeout)))
+    temperature = float(os.getenv("LLM_TEMPERATURE", "0.1"))
+
+    if not api_key and not local:
+        raise RuntimeError(
+            f"Missing API key for step '{step}' ({base_url}). "
+            f"Set LLM_API_KEY (or {prefix}_API_KEY) in .env, or point LLM_BASE_URL to a local server."
+        )
+
+    return {
+        "base_url": base_url,
+        "api_key": api_key,
+        "model": resolved_model,
+        "local": local,
+        "timeout": timeout,
+        "temperature": temperature,
+    }
+
+
+def _get_client(base_url: str, api_key: str, timeout: float) -> OpenAI:
+    key = (base_url, api_key, timeout)
+    with _CLIENT_LOCK:
+        client = _CLIENTS.get(key)
+        if client is None:
+            client = OpenAI(base_url=base_url, api_key=api_key, timeout=timeout)
+            _CLIENTS[key] = client
+        return client
+
+
+def _extract_usage(resp: Any, *, local: bool) -> tuple[int, int, float]:
+    usage = getattr(resp, "usage", None)
+    if usage is None:
+        return 0, 0, 0.0
+
+    prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
+    completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+
+    if local:
+        return prompt_tokens, completion_tokens, 0.0
+
+    cost = getattr(usage, "cost", None)
+    if cost is None:
+        extra = getattr(usage, "model_extra", None) or {}
+        cost = extra.get("cost")
+    if cost is None and hasattr(usage, "model_dump"):
+        try:
+            cost = usage.model_dump().get("cost")
+        except Exception:
+            cost = None
+
+    try:
+        cost_usd = float(cost) if cost is not None else 0.0
+    except (TypeError, ValueError):
+        cost_usd = 0.0
+
+    return prompt_tokens, completion_tokens, round(cost_usd, 8)
+
+
+def _log_usage(
+    *,
+    run_id: str,
+    step: str,
+    model: str,
+    prompt_tokens: int,
+    completion_tokens: int,
+    cost_usd: float,
+    latency_ms: int,
+    status: str,
+) -> None:
+    record = {
+        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "run_id": run_id,
+        "member": os.getenv("TEAM_MEMBER", "unknown"),
+        "step": step,
+        "model": model,
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "cost_usd": cost_usd,
+        "latency_ms": latency_ms,
+        "status": status,
+    }
+    line = json.dumps(record, ensure_ascii=False) + "\n"
+
+    run_log = RUNS_DIR / run_id / "usage.jsonl"
+    global_log = RUNS_DIR / "usage.jsonl"
+
+    with _LOG_LOCK:
+        run_log.parent.mkdir(parents=True, exist_ok=True)
+        with run_log.open("a", encoding="utf-8") as fh:
+            fh.write(line)
+        with global_log.open("a", encoding="utf-8") as fh:
+            fh.write(line)
+
+
+def parse_json_response(raw: str) -> dict[str, Any]:
+    """Parse a JSON object from an LLM reply (tolerating <think> tags and code fences)."""
+    if not raw or not raw.strip():
+        raise ValueError("Empty LLM response")
+
+    cleaned = _THINK_RE.sub("", raw).strip()
+
+    # Try direct parse first.
+    candidates: list[str] = [cleaned]
+
+    # Try fenced blocks if present.
+    for match in _FENCE_RE.finditer(cleaned):
+        candidates.append(match.group(1).strip())
+
+    # Try outermost JSON object slice.
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end > start:
+        candidates.append(cleaned[start : end + 1])
+
+    last_err: Exception | None = None
+    for candidate in candidates:
+        if not candidate:
+            continue
+        try:
+            parsed = json.loads(candidate)
+            if isinstance(parsed, dict):
+                return parsed
+            last_err = ValueError(f"Expected JSON object, got {type(parsed).__name__}")
+        except json.JSONDecodeError as exc:
+            last_err = exc
+
+    snippet = cleaned[:200].replace("\n", " ")
+    raise ValueError(f"Invalid JSON from model ({last_err}): {snippet!r}")
+
+
+def _call_once(
+    client: OpenAI,
+    *,
+    base_url: str,
+    model: str,
+    messages: list[dict[str, str]],
+    temperature: float,
+    local: bool,
+) -> tuple[str, int, int, float, int]:
+    """Send a single completion request, with automatic fallback if json_object is unsupported."""
+    is_openrouter = "openrouter.ai" in base_url.lower()
+    use_json_mode = (base_url, model) not in _NO_JSON_MODE
+
+    def _build_kwargs(json_mode: bool) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "temperature": temperature,
+        }
+        if json_mode:
+            kwargs["response_format"] = {"type": "json_object"}
+        if is_openrouter:
+            kwargs["extra_body"] = {"usage": {"include": True}}
+        return kwargs
+
+    t0 = time.perf_counter()
+    try:
+        resp = client.chat.completions.create(**_build_kwargs(use_json_mode))
+    except BadRequestError:
+        if not use_json_mode:
+            raise
+        # Provider/model rejected response_format=json_object -> remember & retry without it.
+        _NO_JSON_MODE.add((base_url, model))
+        t0 = time.perf_counter()
+        resp = client.chat.completions.create(**_build_kwargs(False))
+
+    latency_ms = int((time.perf_counter() - t0) * 1000)
+    content = ""
+    if resp.choices:
+        content = resp.choices[0].message.content or ""
+    prompt_tokens, completion_tokens, cost_usd = _extract_usage(resp, local=local)
+    return content, prompt_tokens, completion_tokens, cost_usd, latency_ms
+
+
+def chat(
+    system: str,
+    user: str,
+    *,
+    step: str,
+    run_id: str,
+    model: str | None = None,
+) -> dict[str, Any]:
     """Send one system + user message, return the parsed JSON answer.
 
     - JSON mode where available; on invalid JSON retry once with "Return valid JSON only."
     - Log ts, run_id, member, step, model, prompt_tokens, completion_tokens, cost_usd, latency_ms, status.
     - Never print or log the API key.
     """
-    raise NotImplementedError
+    cfg = resolve_config(step, model=model)
+    client = _get_client(cfg["base_url"], cfg["api_key"], cfg["timeout"])
+
+    messages: list[dict[str, str]] = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ]
+
+    last_error: Exception | None = None
+    for attempt in range(2):
+        step_label = step if attempt == 0 else f"{step}_retry"
+        try:
+            raw, p_tok, c_tok, cost, latency_ms = _call_once(
+                client,
+                base_url=cfg["base_url"],
+                model=cfg["model"],
+                messages=messages,
+                temperature=cfg["temperature"],
+                local=cfg["local"],
+            )
+        except Exception as exc:
+            _log_usage(
+                run_id=run_id,
+                step=step_label,
+                model=cfg["model"],
+                prompt_tokens=0,
+                completion_tokens=0,
+                cost_usd=0.0,
+                latency_ms=0,
+                status=f"error:{type(exc).__name__}",
+            )
+            raise
+
+        try:
+            parsed = parse_json_response(raw)
+            _log_usage(
+                run_id=run_id,
+                step=step_label,
+                model=cfg["model"],
+                prompt_tokens=p_tok,
+                completion_tokens=c_tok,
+                cost_usd=cost,
+                latency_ms=latency_ms,
+                status="ok",
+            )
+            return parsed
+        except ValueError as exc:
+            last_error = exc
+            _log_usage(
+                run_id=run_id,
+                step=step_label,
+                model=cfg["model"],
+                prompt_tokens=p_tok,
+                completion_tokens=c_tok,
+                cost_usd=cost,
+                latency_ms=latency_ms,
+                status="invalid_json",
+            )
+            if attempt == 0:
+                messages = [
+                    *messages,
+                    {"role": "assistant", "content": raw[:2000]},
+                    {"role": "user", "content": "Return valid JSON only."},
+                ]
+
+    raise ValueError(f"Failed to get valid JSON for step '{step}' after retry: {last_error}")

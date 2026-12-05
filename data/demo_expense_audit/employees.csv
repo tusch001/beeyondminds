@@ -1,0 +1,5 @@
+employee_id,department,level,cost_center,active
+EMP-101,Engineering,Senior,CC-400,yes
+EMP-102,Sales,Manager,CC-200,yes
+EMP-103,Operations,Lead,CC-300,yes
+EMP-104,Finance,Analyst,CC-100,no
