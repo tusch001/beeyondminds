@@ -576,12 +576,16 @@ def _check_post_guardrails(
     )
     payload_lower = payload_text.lower()
 
+    # Do not flag digits inside URLs, citations or identifiers as phone numbers.
+    pii_text = re.sub(r"https?://\S+", " ", payload_text)
+    pii_text = re.sub(r"\b[\w./\\-]+#[\w./\\-]+", " ", pii_text)
+
     checks_cfg = mission.get("checks") or {}
     pii_enabled = checks_cfg.get("pii", True) if isinstance(checks_cfg, dict) else True
 
     if pii_enabled:
         for label, pattern in _PII_PATTERNS:
-            hits = pattern.findall(payload_text)
+            hits = pattern.findall(pii_text)
             if hits:
                 warnings.append(f"Guardrail: potential {label} PII detected in output ({len(hits)} match(es)).")
                 guard_status = _stricter_status(guard_status, "escalated")

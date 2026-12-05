@@ -62,11 +62,13 @@ const dom = {
   chatScrollContainer: document.getElementById('chat-scroll-container'),
   chatEmptyState: document.getElementById('chat-empty-state'),
   chatList: document.getElementById('chat-list'),
+  pendingIndicator: document.getElementById('harness-pending'),
   fileTypeMenu: document.getElementById('file-type-menu'),
   hiddenFileInput: document.getElementById('hidden-file-input'),
   pendingAttachments: document.getElementById('pending-attachments'),
   chatForm: document.getElementById('chat-form'),
   chatInput: document.getElementById('chat-input'),
+  btnSend: document.getElementById('btn-send'),
   perkList: document.getElementById('perk-list'),
   activePerkIndicator: document.getElementById('active-perk-indicator'),
   btnAddPerk: document.getElementById('btn-add-perk'),
@@ -260,6 +262,7 @@ async function sendHarnessReply(userText, attachments) {
   const workdir = (state.openedFolder && (state.openedFolder.path || state.openedFolder.name))
     || (activePerk && activePerk.workdir)
     || '';
+  showPendingIndicator();
 
   const rawFiles = (attachments || []).map((a) => a.rawFile).filter(Boolean);
   let serializedFiles = [];
@@ -332,6 +335,8 @@ async function sendHarnessReply(userText, attachments) {
         timestamp: formatNow(),
       },
     );
+  } finally {
+    hidePendingIndicator();
   }
 }
 
@@ -717,6 +722,23 @@ async function saveSettings(event) {
   } catch (err) {
     dom.settingsStatus.textContent = `Fehler: ${err.message}`;
   }
+}
+
+function showPendingIndicator() {
+  if (dom.pendingIndicator) {
+    dom.pendingIndicator.classList.remove('d-none');
+    dom.pendingIndicator.classList.add('d-flex');
+  }
+  if (dom.btnSend) dom.btnSend.disabled = true;
+  dom.chatScrollContainer.scrollTop = dom.chatScrollContainer.scrollHeight;
+}
+
+function hidePendingIndicator() {
+  if (dom.pendingIndicator) {
+    dom.pendingIndicator.classList.add('d-none');
+    dom.pendingIndicator.classList.remove('d-flex');
+  }
+  if (dom.btnSend) dom.btnSend.disabled = false;
 }
 
 function bindEvents() {
