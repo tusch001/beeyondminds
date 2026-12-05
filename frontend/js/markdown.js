@@ -17,6 +17,12 @@ function formatInline(text) {
 
   // Extract inline code first so formatting inside `...` is not touched
   out = out.replace(/`([^`]+)`/g, (_, code) => {
+    // Sources like `web#https://...` become clickable anchor tags instead of code
+    const sourceUrl = code.trim().match(/^(?:web#)?(https?:\/\/[^\s]+)$/i);
+    if (sourceUrl && !/["'<>]/.test(sourceUrl[1])) {
+      return `<a class="md-link md-source-link" href="${sourceUrl[1]}" target="_blank" rel="noopener noreferrer" title="${sourceUrl[1]}">${code}<i class="bi bi-box-arrow-up-right md-source-icon"></i></a>`;
+    }
+
     const idx = codeTokens.length;
     codeTokens.push(`<code class="md-inline-code">${code}</code>`);
     return `\u0000CODE${idx}\u0000`;

@@ -162,15 +162,40 @@ const STATUS_META = {
   escalated: { label: 'Escalated', badge: 'status-escalated', icon: 'bi-exclamation-octagon' },
 };
 
+function extractSourceUrl(source) {
+  const raw = String(source || '').trim();
+  const match = raw.match(/https?:\/\/[^\s<>"')]+/i);
+  return match ? match[0] : null;
+}
+
 function buildSourceChips(sources) {
   const wrap = document.createElement('div');
   wrap.className = 'd-flex flex-wrap gap-1';
+
   for (const source of asArray(sources)) {
-    const chip = document.createElement('span');
-    chip.className = 'msg-attachment-chip source-chip';
-    chip.textContent = String(source);
-    wrap.appendChild(chip);
+    const label = String(source || '');
+    const url = extractSourceUrl(label);
+
+    if (url) {
+      const link = document.createElement('a');
+      link.className = 'msg-attachment-chip source-chip source-link';
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.title = url;
+      link.appendChild(document.createTextNode(label));
+      const icon = document.createElement('i');
+      icon.className = 'bi bi-box-arrow-up-right ms-1';
+      link.appendChild(icon);
+      wrap.appendChild(link);
+    } else {
+      const chip = document.createElement('span');
+      chip.className = 'msg-attachment-chip source-chip';
+      chip.textContent = label;
+      wrap.appendChild(chip);
+    }
   }
+
   if (wrap.children.length === 0) {
     wrap.innerHTML = '<span class="text-muted-token small">Keine Quellen angegeben.</span>';
   }

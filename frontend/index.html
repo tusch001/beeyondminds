@@ -186,8 +186,8 @@
         <!-- Eingabebereich unten -->
         <footer class="composer-wrapper px-3 pb-3 pt-2">
           <div class="composer-inner mx-auto">
-            <!-- Datei-Dropdown über dem Eingabefeld -->
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+            <!-- Werkzeugleiste: Datei-Dropdown links, Preset-Info rechts (gleiche Zeile) -->
+            <div class="composer-toolbar d-flex align-items-center gap-2 flex-nowrap mb-2">
               <div class="dropdown">
                 <button
                   id="btn-file-type-dropdown"
@@ -205,7 +205,10 @@
               <input id="hidden-file-input" type="file" class="d-none" multiple />
 
               <!-- Ausgewählte Anhänge -->
-              <div id="pending-attachments" class="d-flex flex-wrap gap-1 flex-grow-1"></div>
+              <div id="pending-attachments" class="d-flex flex-wrap gap-1"></div>
+
+              <!-- Info: aktives Preset – rechts über dem Eingabefeld, direkt über dem Senden-Button -->
+              <div id="composer-preset-info" class="composer-preset-info d-flex align-items-center justify-content-end gap-2 flex-nowrap small ms-auto min-w-0"></div>
             </div>
 
             <!-- Chat-Eingabeformular -->

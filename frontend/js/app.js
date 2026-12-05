@@ -1,5 +1,6 @@
 import { deletePerk, getAllPerks, savePerk } from './db.js';
 import {
+  renderActivePresetInfo,
   renderFileTypeDropdown,
   renderFolderView,
   renderMessages,
@@ -78,6 +79,7 @@ const dom = {
   btnSend: document.getElementById('btn-send'),
   perkList: document.getElementById('perk-list'),
   activePerkIndicator: document.getElementById('active-perk-indicator'),
+  composerPresetInfo: document.getElementById('composer-preset-info'),
   btnAddPerk: document.getElementById('btn-add-perk'),
   perkModalEl: document.getElementById('perkModal'),
   perkModalLabel: document.getElementById('perkModalLabel'),
@@ -260,6 +262,8 @@ function renderAll() {
     onSelect: (id) => selectPerk(id),
     onEdit: (perk) => openPerkModal(perk),
   });
+
+  renderActivePresetInfo(dom.composerPresetInfo, getActivePerk());
 
   dom.leftSidebarWrapper.classList.toggle('is-collapsed', !state.leftSidebarOpen);
   dom.btnCollapseLeft.setAttribute('aria-expanded', String(state.leftSidebarOpen));
