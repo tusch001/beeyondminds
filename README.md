@@ -1446,6 +1446,8 @@ See:
 
 ### 24. Roadmap
 
+> **Implementation status (Dec 2026):** Phases 1–4 are implemented and tested end-to-end; Phase 5 is mostly complete (knowledge proposals/reuse, cross-domain runs, benchmarks). Open: local-model smoke test and automated regression/CI.
+
 #### Phase 1 — Foundation
 
 - Repository structure
@@ -1526,16 +1528,25 @@ The architecture is designed to demonstrate that reliable agent execution does n
 
 ### 26. Project Status and Limitations
 
-**Status: Working Hackathon MVP.**
+**Status: Working Hackathon MVP, submitted state.**
+
+- `main` and `backend` are synced and pushed (`450563f` at hand-over).
+- Backup branch: **`backup/submission-2026-12-05`**.
+- End-to-end verified: pipeline, compute sandbox, deterministic checks, critic + critic UI, re-verify, workspaces, multi-search (SearXNG), results viewer, costs/estimated costs, MCP tool protocol.
+- Demo data/runs: `demo_expense_audit`, `uc1_sales_kpis`, `uc2_service_reports`, plus a web-Q&A run in `runs/examples/`.
 
 The core backend pipeline (`load` → `profile` → `checks` → `EXPLORE` → `SOLVE` + `compute`/`search` → `CRITIC` → guardrails & `merge` → `results.json`), the hardened AST compute sandbox, the SQLite preset/workspace store, and the local HTTP bridge (`harness/server.py`) are implemented and running end-to-end.
 
 Current limitations (vs. enterprise production deployment):
 
 - In-process AST sandbox instead of OS/container process isolation for `compute()`
-- Local single-node `ThreadingHTTPServer` + SQLite without authentication/RBAC or TLS
+- Local single-node `ThreadingHTTPServer`; auth exists but is optional by default; no RBAC/TLS
+- Secrets in `runs/config.db` are not encrypted at rest (local-only, gitignored)
+- No automated CI/regression suite committed yet
 - Heuristic regex/pattern checks may produce false positives or miss novel adversarial inputs
 - Uncalibrated LLM confidence scores and dependence on model quality
+- DeepSeek-style costs are **estimated** from token prices (`cost_estimated`), not provider billing values
+- Browser presets are still stored in IndexedDB; the frontend presets→`/api/presets` migration is open
 - Business ambiguities still require explicit human review and sign-off
 
 The harness should not be considered a certified security, compliance, or autonomous business execution platform. Its purpose is to establish a transparent, lightweight foundation for controlled AI agent execution.

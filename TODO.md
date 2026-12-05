@@ -30,6 +30,8 @@ Milestone = what must work before the next phase starts.
 - [x] Multi-Provider-Websuche (Brave/Tavily/SearXNG/Wikipedia) + Auswahl im Settings-Modal + lokale SearXNG-Instanz (`docker-compose.search.yml`, Port 8889)
 - [x] Echte Demo-Runs + Backups in `runs/examples/`: `demo_expense_audit`, `uc1_sales_kpis`, `uc2_service_reports`, Web-Search-Q&A
 - [x] README/PITCH auf finalen Stand gebracht (Provider, Search, VS Code, Status)
+- [x] Backup-Branch `backup/submission-2026-12-05` angelegt und gepusht
+- [x] `main` + `backend` auf `450563f` synchronisiert und gepusht
 - [ ] Run 2 mit `wiki/decisions.jsonl` als Knowledge-Reuse-Demo (escalated → verified)
 - [ ] 1× lokaler Smoke-Test mit `llama-server` (z. B. 4B-Modell, `LLM_PROVIDER=local`)
 - [ ] OpenRouter-Shared-Key ist aufgebraucht; für Team-Runs DeepSeek/local nutzen oder Key erneuern
@@ -59,6 +61,7 @@ Milestone = what must work before the next phase starts.
 - [ ] Info-Hinweis im Settings-Modal bei lokalem Preset: „Lokale Modelle können leistungs-/intelligenzseitig begrenzt sein“ (nur Hinweis, kein Hardblock)
 - [ ] Presets auf `GET/POST/DELETE /api/presets` umstellen – Keys nicht mehr im Browser (IndexedDB) persistieren
 - [ ] Login-Screen an `/api/auth/*` anbinden (Register/Login/Logout)
+- [ ] `frontend/README.md` auf aktuellen Stand bringen (Chat, Workspaces, Results-Viewer, harness/server.py)
 
 ## Julia – Frontend (`frontend/`) – tasks assigned by Fabi
 - [x] **Traps-View** (gruppiert nach `type` mit `where` & `handling` aus `GET /api/runs/<run_id>`)
@@ -75,6 +78,8 @@ Milestone = what must work before the next phase starts.
 | M3 | unseen topic (`demo_expense_audit`) runs without core change | [x] | Patricia |
 | M4 | frontend + backend merged on `main` & live chat connected | [x] | Nicolas + Fabi |
 | M5 | Results-Viewer + Backup-Runs in `runs/examples/` + Pitch-Probe | [~] | everyone |
+
+**Submission:** `main` + `backend` = `450563f`; Backup-Branch `backup/submission-2026-12-05`.
 
 ## Demo / pitch (last hour, everyone)
 - [ ] 3-min story: problem → harness (rules, mission, knowledge, checks, handover) → live run → traps found → same core, other topic (`demo_expense_audit`)
