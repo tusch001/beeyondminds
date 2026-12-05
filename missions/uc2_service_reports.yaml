@@ -1,6 +1,6 @@
 # EXAMPLE mission (hackathon UC2) – same core as UC1, only this file differs.
 name: uc2_service_reports
-data_dir: "data/Case 2 Agent Harness - Datensätze für die Teams/UC2_service_reports"
+data_dir: "data/uc2_service_reports"
 goal: "Classify workshop reports against the defect catalog and check warranty and field campaign eligibility."
 scope:
   in:  ["workshop reports, vehicle master, defect catalog, warranty policy, field campaigns, severity overrides"]

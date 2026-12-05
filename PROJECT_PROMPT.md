@@ -34,6 +34,9 @@ Paste this file into your AI assistant before working on the project. Follow the
 ```
 beeyondminds/
 ├── PROJECT_PROMPT.md            # this file
+├── AGENTS.md                    # short rules, read automatically by OpenCode / Codex / Cursor
+├── TODO.md                      # who does what, in which order
+├── README.md                    # quick start
 ├── harness/                     # CORE – same for every topic
 │   ├── rules.md                 # Nicolas   system message (short, ~10 rules)
 │   ├── prompts/                 # Nicolas   01_explore.md, 02_solve.md, 03_critic.md
@@ -41,7 +44,7 @@ beeyondminds/
 │   ├── llm.py                   # Nicolas   model access, JSON parsing, usage tracking
 │   └── data_tools.py            # Patricia  load, profile, checks, compute, context, knowledge
 ├── missions/                    # Patricia  _template.yaml + example missions
-├── data/                        #           datasets, one folder per topic (read-only)
+├── data/                        #           datasets, one folder per topic (read-only), e.g. data/uc1_sales_kpis/
 ├── wiki/                        # Patricia  approved knowledge: definitions.md, decisions.jsonl
 ├── runs/                        #           outputs (gitignored, except runs/examples/)
 ├── frontend/                    # Fabi + Julia

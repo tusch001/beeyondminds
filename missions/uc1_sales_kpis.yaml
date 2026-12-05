@@ -1,6 +1,6 @@
 # EXAMPLE mission (hackathon UC1) – shows that only this file changes per topic.
 name: uc1_sales_kpis
-data_dir: "data/Case 2 Agent Harness - Datensätze für die Teams/UC1_sales_kpis"
+data_dir: "data/uc1_sales_kpis"
 goal: "Answer business questions from linked sales tables reliably, despite conflicting KPI definitions."
 scope:
   in:  ["orders, invoices, registrations, plan, FX, dealer master, KPI glossary"]

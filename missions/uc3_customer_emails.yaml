@@ -1,6 +1,6 @@
 # EXAMPLE mission (hackathon UC3, bonus) – generative task on the same core.
 name: uc3_customer_emails
-data_dir: "data/Case 2 Agent Harness - Datensätze für die Teams/UC3_customer_emails"
+data_dir: "data/uc3_customer_emails"
 goal: "Draft compliant customer reply e-mails and route risky cases to a human."
 scope:
   in:  ["case notes, customer master, order status system, communication guidelines"]
