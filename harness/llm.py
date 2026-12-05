@@ -235,6 +235,22 @@ def _extract_usage(resp: Any, *, local: bool) -> tuple[int, int, float]:
     return prompt_tokens, completion_tokens, round(cost_usd, 8)
 
 
+def _estimate_cost(prompt_tokens: int, completion_tokens: int) -> float:
+    """Estimate cost from configurable per-1M-token prices (for providers that omit cost)."""
+    try:
+        input_price = float(_cfg_get("LLM_INPUT_PRICE_PER_M") or 0)
+        output_price = float(_cfg_get("LLM_OUTPUT_PRICE_PER_M") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    if input_price <= 0 and output_price <= 0:
+        return 0.0
+    return round(
+        (prompt_tokens / 1_000_000) * input_price
+        + (completion_tokens / 1_000_000) * output_price,
+        8,
+    )
+
+
 def _log_usage(
     *,
     run_id: str,
@@ -245,6 +261,7 @@ def _log_usage(
     cost_usd: float,
     latency_ms: int,
     status: str,
+    cost_estimated: bool = False,
 ) -> None:
     record = {
         "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -255,6 +272,7 @@ def _log_usage(
         "prompt_tokens": prompt_tokens,
         "completion_tokens": completion_tokens,
         "cost_usd": cost_usd,
+        "cost_estimated": cost_estimated,
         "latency_ms": latency_ms,
         "status": status,
     }
@@ -417,6 +435,12 @@ def chat(
 
         try:
             parsed = parse_json_response(raw)
+            estimated = False
+            if cost == 0 and not cfg["local"] and (p_tok or c_tok):
+                estimated_cost = _estimate_cost(p_tok, c_tok)
+                if estimated_cost > 0:
+                    cost = estimated_cost
+                    estimated = True
             _log_usage(
                 run_id=run_id,
                 step=step_label,
@@ -426,10 +450,17 @@ def chat(
                 cost_usd=cost,
                 latency_ms=latency_ms,
                 status="ok",
+                cost_estimated=estimated,
             )
             return parsed
         except ValueError as exc:
             last_error = exc
+            estimated = False
+            if cost == 0 and not cfg["local"] and (p_tok or c_tok):
+                estimated_cost = _estimate_cost(p_tok, c_tok)
+                if estimated_cost > 0:
+                    cost = estimated_cost
+                    estimated = True
             _log_usage(
                 run_id=run_id,
                 step=step_label,
@@ -439,6 +470,7 @@ def chat(
                 cost_usd=cost,
                 latency_ms=latency_ms,
                 status="invalid_json",
+                cost_estimated=estimated,
             )
             if attempt == 0:
                 messages = [

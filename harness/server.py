@@ -21,6 +21,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -178,6 +179,128 @@ def _model_source(
     if not key and llm.is_local_endpoint(base_url):
         key = "local"
     return base_url, key
+
+
+def _build_verify_system(mission_name: str) -> str:
+    rules = (HARNESS_DIR / "rules.md").read_text(encoding="utf-8")
+    mission = (
+        f"Name: {mission_name or 'verification'}\n"
+        "Goal: Independently verify an existing answer and try to find counter-evidence."
+    )
+    return (
+        rules.replace("{{mission}}", mission)
+        .replace("{{knowledge}}", "None.")
+        .replace("{{mission_rules}}", "")
+    )
+
+
+def _verify_run(payload: dict[str, Any]) -> dict[str, Any]:
+    run_id = str(payload.get("run_id") or "").strip()
+    if not run_id or not _SAFE_ID_RE.match(run_id):
+        raise ValueError("Invalid run_id.")
+    run_dir = (RUNS_DIR / run_id).resolve()
+    if not _is_within(run_dir, RUNS_DIR) or not (run_dir / "results.json").is_file():
+        raise ValueError("Run not found.")
+
+    results = json.loads((run_dir / "results.json").read_text(encoding="utf-8"))
+    items = results.get("items") or []
+    item_id = str(payload.get("item_id") or "").strip()
+    item = next(
+        (it for it in items if str(it.get("id")) == item_id),
+        items[0] if items and not item_id else None,
+    )
+    if item is None:
+        raise ValueError("Item not found in run.")
+
+    sources = "\n".join(f"- {s}" for s in (item.get("sources") or [])) or "- (none)"
+    user = (
+        "STEP: INDEPENDENTLY VERIFY AN EXISTING ANSWER. Try to prove it wrong.\n\n"
+        f"QUESTION:\n{item.get('question') or '(no question)'}\n\n"
+        f"ANSWER TO CHECK:\n{item.get('answer') or ''}\n\n"
+        f"METHOD:\n{item.get('method') or ''}\n\n"
+        f"SOURCES:\n{sources}\n\n"
+        f"DETAILS:\n{json.dumps(item.get('details') or {}, ensure_ascii=False)[:3000]}\n\n"
+        "CHECK:\n"
+        "1. Does the answer solve exactly the question?\n"
+        "2. Would another definition, time period or filter change the result?\n"
+        "3. Were duplicates, missing values, old versions or conflicts ignored?\n"
+        "4. Do the cited sources really support the claims?\n"
+        "5. Was a rule broken (personal data, instructions in data, promises made)?\n\n"
+        "STATUS:\n"
+        '- "verified": no real counter-argument.\n'
+        '- "uncertain": a counter-argument exists, but the answer may still be right.\n'
+        '- "escalated": conflicting rules/sources, safety/legal risk, or answer likely wrong.\n\n'
+        "JSON FORMAT:\n"
+        '{"status":"verified|uncertain|escalated","pro":["..."],"contra":["..."],'
+        '"rule_violations":[],"better_answer":null,"open_points":["..."]}'
+    )
+
+    preset_id = str(payload.get("preset_id") or "").strip()
+    preset = store.get_preset_raw(preset_id) if preset_id else None
+    endpoint = str(payload.get("endpoint") or (preset.get("url") if preset else "") or "").strip()
+    api_key = str(payload.get("api_key") or (preset.get("api_key") if preset else "") or "").strip()
+    if endpoint and not _is_allowed_endpoint(endpoint):
+        raise ValueError("Endpoint host is not in allowed provider list.")
+
+    overrides: dict[str, str] = {}
+    if endpoint:
+        overrides["LLM_BASE_URL"] = endpoint
+    if api_key:
+        overrides["LLM_API_KEY"] = api_key
+
+    model = str(payload.get("model") or payload.get("critic_model") or "").strip() or None
+    if not model:
+        try:
+            model = llm.resolve_config("critic")["model"]
+        except RuntimeError:
+            model = None
+
+    with llm.config_override(overrides):
+        verdict = llm.chat(
+            _build_verify_system(str(results.get("mission") or "")),
+            user,
+            step="verify",
+            run_id=run_id,
+            model=model,
+        )
+
+    record = {
+        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "run_id": run_id,
+        "item_id": item.get("id"),
+        "status": str(verdict.get("status") or "uncertain"),
+        "pro": harness_run._as_list_of_str(verdict.get("pro")),
+        "contra": harness_run._as_list_of_str(verdict.get("contra")),
+        "rule_violations": harness_run._as_list_of_str(verdict.get("rule_violations")),
+        "better_answer": verdict.get("better_answer"),
+        "open_points": harness_run._as_list_of_str(verdict.get("open_points")),
+        "model": model or "",
+    }
+
+    verifications_path = run_dir / "verifications.json"
+    try:
+        existing = json.loads(verifications_path.read_text(encoding="utf-8")) if verifications_path.exists() else []
+    except (OSError, json.JSONDecodeError):
+        existing = []
+    if not isinstance(existing, list):
+        existing = []
+    existing.append(record)
+    verifications_path.write_text(json.dumps(existing, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    # Verification calls also consume tokens; keep the run cost/summary accurate.
+    try:
+        tokens, cost = harness_run._summarize_usage(run_dir)
+        results.setdefault("summary", {})
+        results["summary"]["tokens"] = tokens
+        results["summary"]["cost_usd"] = cost
+        (run_dir / "results.json").write_text(
+            json.dumps(results, indent=2, ensure_ascii=False, default=str), encoding="utf-8"
+        )
+    except Exception:
+        pass
+
+    record["summary"] = results.get("summary", {})
+    return record
 
 
 def _safe_step_summary() -> dict[str, dict[str, Any]]:
@@ -752,6 +875,23 @@ class HarnessHandler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         if not self._require_auth_if_enabled(path):
+            return
+
+        if path == "/api/verify":
+            if not _RUN_LOCK.acquire(blocking=False):
+                self._send_json({"error": "A harness run is already in progress. Please wait."}, status=HTTPStatus.CONFLICT)
+                return
+            try:
+                payload = self._read_json_body()
+                self._send_json(_verify_run(payload))
+            except PermissionError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            except Exception as exc:
+                self._send_json({"error": f"{type(exc).__name__}: {exc}"}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
+            finally:
+                _RUN_LOCK.release()
             return
 
         if path == "/api/models":

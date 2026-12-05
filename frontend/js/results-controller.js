@@ -40,7 +40,7 @@ export function initResultsView() {
     activeRun = run;
     const summary = run.summary || {};
     renderSummary(dom.summary, summary);
-    renderItems(dom.panelItems, run.items || []);
+    renderItems(dom.panelItems, run.items || [], { runId: run.run_id });
     renderTraps(dom.panelTraps, run.traps || []);
     renderDecisions(dom.panelDecisions, run);
 

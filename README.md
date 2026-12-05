@@ -1044,7 +1044,7 @@ Never commit the `.env` file.
 | **OpenRouter** *(1 key for all models)* | `LLM_PROVIDER=openrouter`, `LLM_API_KEY=...`, `LLM_MODEL=google/gemini-2.5-flash-lite` | Gemini, Claude, GPT, DeepSeek, Qwen, Llama via one endpoint |
 | **Anthropic Claude** | `LLM_PROVIDER=anthropic`, `LLM_API_KEY=sk-ant-...`, `LLM_MODEL=claude-sonnet-5` | Uses Anthropic's OpenAI-compatible `/v1` layer (JSON mode auto-falls back to plain JSON) |
 | **Google Gemini** | `LLM_PROVIDER=google`, `LLM_API_KEY=...`, `LLM_MODEL=gemini-2.5-flash` | OpenAI-compatible `/v1beta/openai` endpoint |
-| **DeepSeek** | `LLM_PROVIDER=deepseek`, `LLM_API_KEY=sk-...`, `LLM_MODEL=deepseek-chat` | Direct API, very cheap; return `cost_usd=0` unless the provider reports cost |
+| **DeepSeek** | `LLM_PROVIDER=deepseek`, `LLM_API_KEY=sk-...`, `LLM_MODEL=deepseek-flash` | Direct API; set token prices for cost estimates (see below) |
 | **OpenAI / Groq / Mistral** | `LLM_PROVIDER=openai` *(or `groq`, `mistral`)* + key + model | Built-in base URLs |
 | **xAI / Together / Perplexity / Fireworks / Moonshot / Z.AI / OpenCode** | `LLM_PROVIDER=xai` *(or `together`, `perplexity`, `fireworks`, `moonshot`, `zai`, `opencode`)* + key + model | Built-in base URLs |
 | **Custom OpenAI-compatible API** | `LLM_BASE_URL=https://.../v1` + key + model | Azure, corporate gateways, etc. For the web UI also add the host to `HARNESS_ALLOWED_HOSTS` |
@@ -1093,6 +1093,15 @@ LLM_CRITIC_MODEL=deepseek/deepseek-chat
 Keys and presets can also be managed via the backend SQLite store (`runs/config.db`, gitignored; secrets are never returned in plaintext):
 - 1-click starter templates: `GET /api/presets/templates` · `POST /api/presets/templates/<id>`
 - Custom presets & global settings: `/api/presets` · `/api/settings`
+
+**Cost tracking:** OpenRouter returns real costs. DeepSeek/Direct APIs often return tokens only; set
+`LLM_INPUT_PRICE_PER_M` and `LLM_OUTPUT_PRICE_PER_M` (USD per 1M tokens) to get an estimated
+`cost_usd` in `usage.jsonl` and `results.json`. Example DeepSeek Flash (off-peak): `0.15` / `0.60`.
+Peak hours can be billed higher.
+
+**Re-verification:** in the Results view, open an item and click **Antwort erneut prüfen**. The
+existing answer is sent back to the CRITIC model as an independent verification; the verdict is
+written to `runs/<run_id>/verifications.json` and shown in the UI.
 
 #### 5. Web Search (opt-in, multi-provider)
 
