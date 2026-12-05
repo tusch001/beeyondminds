@@ -18,6 +18,12 @@ In VS Code:
    (or Command Palette → **Chat: Manage Language Models**).
 3. Select **Add Models** → **Custom Endpoint**.
 4. Enter a group name, e.g. `beeyondminds DeepSeek`.
+
+> **If VS Code asks for an “API Type”:** choose **Chat Completions / OpenAI-compatible**.  
+> Do **not** choose *Responses API* (OpenAI `/v1/responses`), *Anthropic Messages* or native *Gemini* — DeepSeek,
+> OpenRouter, Ollama, llama.cpp and LM Studio all speak the OpenAI **Chat Completions** shape:
+> `POST {base_url}/chat/completions` with `Authorization: Bearer <key>`.
+
 5. Fill in the endpoint/model fields. Values for common providers:
 
 ### DeepSeek (recommended for this repo)
