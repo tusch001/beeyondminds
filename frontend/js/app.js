@@ -153,27 +153,57 @@ function openPerkModal(perk = null) {
   perkModal.show();
 }
 
-function sendSimulatedLLMReply(userText, attachments) {
+async function sendHarnessReply(userText, attachments) {
   const activePerk = getActivePerk();
-  const llmResponse = [
-    `#### Antwort auf deine Anfrage`,
-    `Ich habe deine Eingabe **„${userText || '(nur Anhänge)'}“** verarbeitet.`,
-    '',
-    `- **Aktives Preset:** \`${activePerk ? activePerk.name : 'Demo-Modus'}\``,
-    `- **Anhänge:** ${attachments.length}`,
-  ].join('\n');
+  const workdir = (activePerk && activePerk.workdir)
+    || (state.openedFolder && state.openedFolder.name)
+    || '';
 
-  addLLMMessageToActiveSession(llmResponse, {
-    status: {
-      variant: 'info',
-      label: activePerk ? activePerk.name : 'Demo-Modus',
-      detail: activePerk
-        ? `${activePerk.mode === 'local' ? 'Lokal' : 'Extern'} · ${activePerk.url}`
-        : 'Kein Preset ausgewählt',
-    },
-    attachments,
-    timestamp: formatNow(),
-  });
+  const payload = {
+    message: userText || '(nur Anhänge)',
+    workdir,
+    endpoint: activePerk && activePerk.url ? activePerk.url : '',
+    api_key: activePerk && activePerk.apiKey ? activePerk.apiKey : '',
+  };
+
+  try {
+    const resp = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.error) {
+      throw new Error(data.error || `HTTP ${resp.status}`);
+    }
+
+    const variantMap = { verified: 'success', uncertain: 'warning', escalated: 'danger' };
+    const statusKey = String(data.status || 'uncertain').toLowerCase();
+    const confPct = Math.round((Number(data.confidence) || 0) * 100);
+
+    addLLMMessageToActiveSession(data.markdown || data.answer || 'Keine Antwort.', {
+      status: {
+        variant: variantMap[statusKey] || 'info',
+        label: statusKey.toUpperCase(),
+        detail: `${confPct}% Konfidenz · ${activePerk ? activePerk.name : 'Harness'} · ${workdir || 'Web-Q&A'}`,
+      },
+      attachments,
+      timestamp: formatNow(),
+    });
+  } catch (err) {
+    addLLMMessageToActiveSession(
+      `#### Backend nicht erreichbar / Fehler\n\`${err.message}\`\n\n> Starte den Server mit \`python harness/server.py\` im Repo-Root.`,
+      {
+        status: {
+          variant: 'danger',
+          label: 'Fehler',
+          detail: 'API-Aufruf fehlgeschlagen',
+        },
+        attachments,
+        timestamp: formatNow(),
+      },
+    );
+  }
 }
 
 function handleSendMessage(event) {
@@ -202,10 +232,7 @@ function handleSendMessage(event) {
   autoResizeTextarea();
   clearPendingAttachments();
 
-  // Lightweight demo reply to show formatted LLM output
-  setTimeout(() => {
-    sendSimulatedLLMReply(text, attachments);
-  }, 220);
+  sendHarnessReply(text, attachments);
 }
 
 async function handleSavePerk(event) {
