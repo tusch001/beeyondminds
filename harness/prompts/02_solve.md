@@ -34,7 +34,9 @@ JSON FORMAT:
   "contra": ["reason the answer could be wrong (with file#id)"],
   "confidence": 0.0,
   "open_points": ["..."],
-  "compute": null
+  "compute": null,
+  "search": null
 }
 "details" is for task-specific output (for example codes, a value with unit, a draft text).
 "compute" is null, a pandas code string, or a list of short code lines (e.g. ["df = t['file.csv']", "result = float(num(df['col']).sum())"]). Use single quotes inside code.
+"search" is null (or a short web query string ONLY if web search is enabled in CONTEXT; never include personal data in queries).
