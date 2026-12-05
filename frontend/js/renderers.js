@@ -375,17 +375,18 @@ export function renderFolderView(containerEl, state, { onClear, onDeleteFile }) 
     const ul = document.createElement('ul');
     ul.className = 'folder-tree mb-2';
     for (const fileEntry of state.workspaceFiles) {
-      const fileName = typeof fileEntry === 'string' ? fileEntry : fileEntry.name;
+      const fileName = typeof fileEntry === 'string' ? fileEntry : (fileEntry.rel_path || fileEntry.name);
+      const isDir = typeof fileEntry === 'object' && fileEntry.kind === 'directory';
       const li = document.createElement('li');
       const row = document.createElement('div');
       row.className = 'folder-node justify-content-between';
       row.innerHTML = `
         <span class="d-flex align-items-center gap-2 min-w-0">
-          <i class="bi bi-file-earmark text-muted-token flex-shrink-0"></i>
+          <i class="bi ${isDir ? 'bi-folder-fill text-accent' : 'bi-file-earmark text-muted-token'} flex-shrink-0"></i>
           <span class="text-truncate" title="${escapeHtml(fileName)}">${escapeHtml(fileName)}</span>
         </span>
       `;
-      if (onDeleteFile) {
+      if (!isDir && onDeleteFile && (typeof fileEntry !== 'object' || fileEntry.deletable !== false)) {
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'btn btn-link btn-sm p-0 text-muted-token flex-shrink-0';
@@ -398,6 +399,8 @@ export function renderFolderView(containerEl, state, { onClear, onDeleteFile }) 
       ul.appendChild(li);
     }
     containerEl.appendChild(ul);
+    // The workspace list above already reflects the linked/uploaded entries.
+    return;
   }
 
   const folder = state.openedFolder;

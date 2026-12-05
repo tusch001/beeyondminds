@@ -23,9 +23,13 @@ Milestone = what must work before the next phase starts.
 - [x] merge `backend` + `frontend` → `main`
 
 **Phase 5 – backend store & final demo runs**
-- [ ] `sqlite3`-Store (`runs/config.db`, keine neue Dependency) für Model-Presets & Keys + `/api/presets` (GET/POST/DELETE; Keys nur maskiert zum Frontend)
-- [ ] volle Demo-Runs fahren & beste `results.json` nach `runs/examples/` kopieren (`demo_expense_audit` komplett + Run 2 mit `wiki/decisions.jsonl`, `uc1_sales_kpis` mit echtem `compute()`, `uc2_service_reports` Sample)
+- [x] `sqlite3`-Store (`runs/config.db`, keine neue Dependency) für Model-Presets, Keys & Workspaces + `/api/presets`, `/api/settings`, `/api/workspaces` (Keys nur maskiert zum Frontend)
+- [x] Multi-Provider-Websuche (Brave/Tavily/SearXNG/Wikipedia) + Auswahl im Settings-Modal + lokale SearXNG-Instanz (`docker-compose.search.yml`, Port 8889)
+- [x] Echte Demo-Runs + Backups in `runs/examples/`: `demo_expense_audit`, `uc1_sales_kpis`, `uc2_service_reports`, Web-Search-Q&A
+- [x] README/PITCH auf finalen Stand gebracht (Provider, Search, VS Code, Status)
+- [ ] Run 2 mit `wiki/decisions.jsonl` als Knowledge-Reuse-Demo (escalated → verified)
 - [ ] 1× lokaler Smoke-Test mit `llama-server` (z. B. 4B-Modell, `LLM_PROVIDER=local`)
+- [ ] OpenRouter-Shared-Key ist aufgebraucht; für Team-Runs DeepSeek/local nutzen oder Key erneuern
 
 ---
 
@@ -46,9 +50,9 @@ Milestone = what must work before the next phase starts.
 ## Fabi – Frontend lead (`frontend/`)
 - [x] Chat-UI mit Sessions, Folder Explorer, Preset/Settings-Modal, Markdown-Formatter, Theme (`frontend/`)
 - [x] `frontend` → `main` gemerged + Live-Anbindung an `/api/chat` funktioniert
-- [ ] **Must-have Results-Viewer** (API steht bereit: `GET /api/runs` & `GET /api/runs/<run_id>`):
-  - [ ] Run-Auswahl + Summary (`verified` / `uncertain` / `escalated`, `traps_found`, Tokens, Kosten)
-  - [ ] Item-Liste + Detail (Antwort, Konfidenz, Methode, Quellen, Pro/Contra, offene Punkte)
+- [x] **Must-have Results-Viewer** (API: `GET /api/runs` & `GET /api/runs/<run_id>`):
+  - [x] Run-Auswahl + Summary (`verified` / `uncertain` / `escalated`, `traps_found`, Tokens, Kosten)
+  - [x] Item-Liste + Detail (Antwort, Konfidenz, Methode, Quellen, Pro/Contra, offene Punkte)
 - [ ] Info-Hinweis im Settings-Modal bei lokalem Preset: „Lokale Modelle können leistungs-/intelligenzseitig begrenzt sein“ (nur Hinweis, kein Hardblock)
 - [ ] (sobald Backend-Store steht) Presets auf `GET/POST/DELETE /api/presets` umstellen – Keys nicht mehr im Browser (IndexedDB) persistieren
 
@@ -66,9 +70,10 @@ Milestone = what must work before the next phase starts.
 | M2 | first real `results.json` (live run `$0.003`) | [x] | Nicolas |
 | M3 | unseen topic (`demo_expense_audit`) runs without core change | [x] | Patricia |
 | M4 | frontend + backend merged on `main` & live chat connected | [x] | Nicolas + Fabi |
-| M5 | Results-Viewer + Backup-Runs in `runs/examples/` + Pitch-Probe | [ ] | everyone |
+| M5 | Results-Viewer + Backup-Runs in `runs/examples/` + Pitch-Probe | [~] | everyone |
 
 ## Demo / pitch (last hour, everyone)
 - [ ] 3-min story: problem → harness (rules, mission, knowledge, checks, handover) → live run → traps found → same core, other topic (`demo_expense_audit`)
 - [ ] show cost per run (`usage.jsonl`), 3-layer prompt-injection defense & local-model switch (1 line in `.env`)
-- [ ] Demo 2× trocken durchspielen (Backup-Runs in `runs/examples/` bereit halten)
+- [x] Backup-Runs in `runs/examples/` bereit halten
+- [ ] Demo 2× trocken durchspielen

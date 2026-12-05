@@ -136,6 +136,13 @@ async function syncActiveWorkspace() {
   try {
     const ws = await getWorkspace(session.id);
     setWorkspaceFiles(ws?.files || []);
+    if (ws && ws.kind === 'linked' && ws.local_path) {
+      setOpenedFolder({
+        name: ws.name || ws.local_path,
+        path: ws.local_path,
+        tree: buildTreeFromEntries(ws.files || []),
+      });
+    }
   } catch {
     setWorkspaceFiles([]);
   }
@@ -532,6 +539,39 @@ async function loadAvailableModels() {
   }
 }
 
+function buildTreeFromEntries(entries) {
+  const root = [];
+  const ensureDir = (parts) => {
+    let level = root;
+    let node = null;
+    for (const part of parts) {
+      node = level.find((n) => n.kind === 'directory' && n.name === part);
+      if (!node) {
+        node = { name: part, kind: 'directory', children: [] };
+        level.push(node);
+      }
+      level = node.children;
+    }
+    return level;
+  };
+
+  for (const entry of entries || []) {
+    const rel = String(entry.rel_path || entry.name || '').replace(/\\/g, '/');
+    const parts = rel.split('/').filter(Boolean);
+    if (parts.length === 0) continue;
+    if (entry.kind === 'directory') {
+      ensureDir(parts);
+    } else {
+      const parent = ensureDir(parts.slice(0, -1));
+      const name = parts[parts.length - 1];
+      if (!parent.some((n) => n.kind === 'file' && n.name === name)) {
+        parent.push({ name, kind: 'file' });
+      }
+    }
+  }
+  return sortNodes(root);
+}
+
 async function handleOpenFolder() {
   // Preferred: native OS folder dialog via the local backend (read-only linked workspace).
   try {
@@ -548,7 +588,7 @@ async function handleOpenFolder() {
     if (data.cancelled || !data.path) {
       return;
     }
-    const tree = (data.files || []).map((f) => ({ name: f.name, kind: 'file' }));
+    const tree = buildTreeFromEntries(data.files || []);
     setOpenedFolder({ name: data.name || data.path, path: data.path, tree });
     await syncActiveWorkspace();
     return;

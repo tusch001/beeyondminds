@@ -30,6 +30,10 @@ _SECRET_KEY_TOKENS = ("KEY", "TOKEN", "SECRET", "PASSWORD")
 _SAFE_WS_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
 _BLOCKED_LINK_PARTS = frozenset({".git", ".ssh", ".gnupg", ".aws", "system32", "windows"})
+_SKIP_LIST_DIRS = frozenset(
+    {".git", ".svn", ".hg", ".venv", "venv", "env", "node_modules", "__pycache__", ".idea", ".vscode", "dist", "build"}
+)
+MAX_LISTED_ENTRIES = 250
 ALLOWED_UPLOAD_EXTS = frozenset({".csv", ".json", ".txt", ".md"})
 MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024
 MAX_WORKSPACE_BYTES = 50 * 1024 * 1024
@@ -568,8 +572,56 @@ def _list_dir_files(data_dir: Path) -> list[dict[str, Any]]:
             continue
         if not _is_within(p, data_dir):
             continue
-        files.append({"name": p.name, "size": p.stat().st_size, "ext": p.suffix.lower()})
+        files.append({"name": p.name, "rel_path": p.name, "kind": "file", "size": p.stat().st_size, "ext": p.suffix.lower(), "deletable": True})
     return files
+
+
+def _list_dir_entries(
+    data_dir: Path,
+    *,
+    max_depth: int = 3,
+    deletable: bool = False,
+) -> list[dict[str, Any]]:
+    """List project entries (subfolders + supported data files) for linked workspaces."""
+    if not data_dir.exists() or not data_dir.is_dir():
+        return []
+    entries: list[dict[str, Any]] = []
+
+    def _walk(current: Path, depth: int) -> None:
+        if len(entries) >= MAX_LISTED_ENTRIES:
+            return
+        try:
+            children = sorted(current.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
+        except OSError:
+            return
+        for p in children:
+            if len(entries) >= MAX_LISTED_ENTRIES:
+                return
+            if not _is_within(p, data_dir):
+                continue
+            rel = p.relative_to(data_dir).as_posix()
+            if p.is_dir():
+                if p.name.lower() in _SKIP_LIST_DIRS:
+                    continue
+                entries.append(
+                    {"name": rel, "rel_path": rel, "kind": "directory", "size": 0, "ext": "", "deletable": False}
+                )
+                if depth < max_depth:
+                    _walk(p, depth + 1)
+            elif p.is_file() and p.suffix.lower() in ALLOWED_UPLOAD_EXTS:
+                entries.append(
+                    {
+                        "name": rel,
+                        "rel_path": rel,
+                        "kind": "file",
+                        "size": p.stat().st_size,
+                        "ext": p.suffix.lower(),
+                        "deletable": deletable,
+                    }
+                )
+
+    _walk(data_dir, 0)
+    return entries
 
 
 def validate_local_folder(raw_path: str) -> Path:
@@ -583,15 +635,26 @@ def validate_local_folder(raw_path: str) -> Path:
     return p
 
 
+def list_folder_entries(folder_path: Path, *, max_depth: int = 3) -> list[dict[str, Any]]:
+    """List project folders and supported data files (CSV/JSON/TXT/MD) recursively."""
+    return _list_dir_entries(folder_path, max_depth=max_depth, deletable=False)
+
+
 def list_folder_files(folder_path: Path) -> list[dict[str, Any]]:
-    """List supported data files (CSV/JSON/TXT/MD) in a folder."""
-    return _list_dir_files(folder_path)
+    """Backward-compatible alias used by the folder picker."""
+    return list_folder_entries(folder_path)
 
 
 def _public_workspace(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
     d = dict(row)
     data_path = Path(d["data_dir"]) if d.get("data_dir") else Path()
-    files = _list_dir_files(data_path) if d.get("data_dir") else []
+    if not d.get("data_dir"):
+        entries: list[dict[str, Any]] = []
+    elif d["kind"] == "managed":
+        entries = _list_dir_files(data_path)
+    else:
+        entries = _list_dir_entries(data_path, max_depth=3, deletable=False)
+    file_count = sum(1 for e in entries if e.get("kind") == "file")
     return {
         "id": d["id"],
         "name": d["name"],
@@ -599,8 +662,9 @@ def _public_workspace(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
         "local_path": d["data_dir"] if d["kind"] == "linked" else "",
         "mission": d["mission"],
         "preset_id": d["preset_id"],
-        "files": files,
-        "file_count": len(files),
+        "files": entries,
+        "file_count": file_count,
+        "entry_count": len(entries),
         "created_at": int(d["created_at"]),
         "updated_at": int(d["updated_at"]),
     }

@@ -1145,6 +1145,13 @@ python harness/server.py
 | `--web-search` | Enable opt-in web search (outbound DLP + injection filter) |
 | `--critic-model` | Override the model for the CRITIC step only |
 
+#### Workspaces (Chat / Project)
+
+- **Managed:** uploads are stored in `runs/workspaces/<workspace_id>/data/` (isolated, gitignored).
+- **Linked:** select a local folder via the native dialog; it is read-only and the sidebar lists its **subfolders/projects** and supported files (CSV/JSON/TXT/MD).
+- API: `POST /api/workspaces` (`local_path` for linked), `POST /api/workspaces/<id>/files` (uploads), `GET /api/workspaces/<id>` (returns `files` with `kind` + `rel_path`), `DELETE /api/workspaces/<id>` (never deletes a linked folder).
+- Runs are tagged with `workspace_id` in `runs/index.json` and can be filtered via `GET /api/runs?workspace_id=<id>`.
+
 ---
 
 ### 17b. VS Code Integration

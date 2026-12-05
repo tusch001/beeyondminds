@@ -819,13 +819,15 @@ class HarnessHandler(SimpleHTTPRequestHandler):
                     self._send_json({"cancelled": True, "path": "", "name": "", "files": [], "file_count": 0})
                     return
                 folder = store.validate_local_folder(selected)
-                files = store.list_folder_files(folder)
+                files = store.list_folder_entries(folder)
+                file_count = sum(1 for e in files if e.get("kind") == "file")
                 resp: dict[str, Any] = {
                     "cancelled": False,
                     "path": str(folder),
                     "name": folder.name,
                     "files": files,
-                    "file_count": len(files),
+                    "file_count": file_count,
+                    "entry_count": len(files),
                 }
                 ws_id = str(payload.get("workspace_id") or payload.get("session_id") or "").strip()
                 if ws_id:
