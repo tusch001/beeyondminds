@@ -49,21 +49,26 @@ Eine ungeschützte KI würde danach **alle** Berichte falsch einstufen. Bei uns 
 
 ---
 
-## Websuche – warum bewusst NICHT eingebaut
-- Die Daten sind **erfunden** (synthetisch). Das Internet kann sie weder bestätigen noch widerlegen.
-- Websuche bringt **fremde, ungeprüfte Infos** rein und wäre eine **neue Quelle für versteckte Befehle**.
-- Firmendaten sollen das Haus nicht verlassen.
-- Geprüft wird stattdessen **gegen die Daten selbst**: Tabelle gegen Tabelle, Antwort gegen Definition, Bericht gegen Richtlinie.
-- Erweiterbar: Websuche könnte später als Werkzeug ergänzt werden. Die Ergebnisse wären dann als "extern" markiert und würden nie als Beweis zählen.
+## Websuche – strikt opt-in, umschaltbar & abgesichert
+- Standardmäßig **aus** – für interne/synthetische Datensätze verlassen keine Daten das Haus, geprüft wird gegen die Daten selbst.
+- Bei Bedarf per Flag (`--web-search`), Mission (`web_search: true`) oder UI-Option zuschalten. In den **Einstellungen** ist der aktive Anbieter wählbar: **Brave, Tavily, SearXNG, Wikipedia** (oder Automatik).
+- **SearXNG** ist als lokale Docker-Instanz dabei (`docker compose -f docker-compose.search.yml up -d`) – ohne API-Key, datenschutzfreundlich, echte Web-Ergebnisse.
+- **3-fach abgesichert:**
+  1. **Outbound-DLP:** blockiert Suchanfragen mit E-Mail, IBAN, Telefonnummer oder API-Keys, bevor sie rausgehen.
+  2. **Untrusted-Sanitizer:** Snippets werden als `[UNTRUSTED WEB RESULTS]` markiert, Tracking-Parameter gestrippt und Prompt-Injections neutralisiert; optionale Domain-Allowlist (`search_domains`).
+  3. **URL-Grounding (Layer 3):** Zitierte `web#`-URLs werden deterministisch gegen die tatsächlich zurückgelieferten Suchergebnisse geprüft – erfundene URLs werden sofort geflaggt.
+
+## Live-UI & lokaler Server (`http://127.0.0.1:8765/`)
+Über `python harness/server.py` startet ein gehärteter lokaler Server (liefert nur `frontend/` aus, Endpoint-/Pfad-Allowlists) mit Chat, Workspaces, Presets und Results-Viewer (`/api/chat`, `/api/run`, `/api/runs`, `/api/workspaces`). So kann die Jury live Fragen an die Daten stellen und Ergebnisse direkt im Browser prüfen.
 
 ## Lokal oder Cloud
-Eine Zeile in der Datei `.env` umstellen: Cloud-Modell (OpenRouter) oder lokales Modell (llama.cpp). **Sensible Daten können komplett im Firmennetz bleiben.** Deshalb sind unsere Prompts kurz und einfach gehalten, damit auch kleine lokale Modelle sie verstehen.
+Eine Zeile in der Datei `.env` umstellen: Cloud-Modell (OpenRouter / DeepSeek / OpenAI) oder lokales Modell (`llama.cpp` / Ollama / LM Studio). **Sensible Daten können komplett im Firmennetz bleiben.** Deshalb sind unsere Prompts kurz und einfach gehalten, damit auch kleine lokale Modelle sie verstehen.
 
 ## Wissen, das bleibt
-Entscheidungen (z. B. "Für Umsatz gilt Definition K05") werden im `wiki/` gespeichert und beim nächsten Lauf automatisch angewendet. Das Wissen geht also nicht zwischen Sitzungen, Personen und Aufgaben verloren.
+Entscheidungen (z. B. "Für Umsatz gilt Definition K05" oder "Verpflegungspauschale 50 EUR laut v2.0") werden nach menschlicher Freigabe in `wiki/decisions.jsonl` / `wiki/definitions.md` gespeichert und beim nächsten Lauf automatisch angewendet (**Run 1 `escalated` → Run 2 `verified`**).
 
 ## Kosten im Griff
-Jeder KI-Aufruf wird protokolliert (`usage.jsonl`): Tokens, Kosten, Dauer, Schritt. Man sieht genau, was ein Lauf gekostet hat.
+Jeder KI-Aufruf wird protokolliert (`usage.jsonl`): Tokens, Kosten, Dauer, Schritt. Man sieht genau, was ein Lauf gekostet hat. Bei OpenRouter sind das echte Abrechnungswerte; bei Anbietern ohne Kostenfeld (z. B. DeepSeek) wird der Wert aus Token-Preisen **geschätzt** und als `cost_estimated` markiert.
 
 ---
 
@@ -89,14 +94,14 @@ Jeder KI-Aufruf wird protokolliert (`usage.jsonl`): Tokens, Kosten, Dauer, Schri
 ## Pitch in 3 Minuten (Vorschlag)
 1. **Problem (30 s):** "KI-Agenten sind schlau, aber man sieht nicht, was sie tun. Sie glauben alles, auch versteckte Befehle in Daten."
 2. **Lösung (45 s):** Praktikanten-Bild + die 6 Schritte.
-3. **Live-Demo (60 s):** Lauf öffnen → eskalierte Antwort mit Pro/Contra → gefundene Fallen (z. B. die Injection aus WR-00005) → anderes Thema, gleiche Oberfläche.
-4. **Sicherheit (30 s):** 6 Schutzebenen, "nie nur eine Maßnahme".
-5. **Abschluss (15 s):** "Neues Thema morgen? Eine Datei. Lokal statt Cloud? Eine Zeile."
+3. **Live-Demo auf `http://127.0.0.1:8765/` (60 s):** Lauf öffnen → eskalierte Antwort mit Pro/Contra → gefundene Fallen (z. B. die Injection aus WR-00005) → anderes Thema (`demo_expense_audit`), gleiche Oberfläche, **0 Zeilen Code geändert**.
+4. **Sicherheit (30 s):** 3-Schichten-Prompt-Injection-Schutz + gehärtete Rechen-Sandbox + Outbound-DLP bei opt-in Websuche – "nie nur eine Maßnahme".
+5. **Abschluss (15 s):** "Neues Thema morgen? Eine Datei. Lokal statt Cloud? Eine Zeile. Kosten pro Lauf? Im Cent-Bereich ($0.003)."
 
 ## Typische Jury-Fragen
-- **"Was, wenn die Mustersuche eine Injection nicht erkennt?"** → Dann greifen Ebene 2 (Daten ≠ Befehle), Ebene 3 (Prüfer-KI) und Ebene 4 (Schlusskontrolle).
+- **"Was, wenn die Mustersuche eine Injection nicht erkennt?"** → Dann greifen Ebene 2 (`<data>`-Trennung + Tag-Escaping), Ebene 3 (Prüfer-KI) und Ebene 4 (Schlusskontrolle inkl. PII- & Leak-Check).
 - **"Warum zwei KIs?"** → Gleiche Modelle machen die gleichen Fehler. Ein unabhängiger Prüfer findet sie eher.
-- **"Warum rechnet die KI nicht selbst?"** → Sprachmodelle verzählen sich bei großen Tabellen. Der Computer nicht. Und die Rechnung ist nachvollziehbar gespeichert.
+- **"Warum rechnet die KI nicht selbst?"** → Sprachmodelle verzählen sich bei großen Tabellen. Der Computer nicht. Und die Rechnung läuft in einer gehärteten Sandbox (ohne Datei-/Internetzugriff) und ist nachvollziehbar gespeichert.
 - **"Wie aufwendig ist ein neues Thema?"** → Mission-Datei ausfüllen, z. B. `missions/demo_expense_audit.yaml`. Kein Code.
-- **"Warum keine Websuche?"** → Siehe oben: erfundene Daten, Sicherheitsrisiko, Daten bleiben im Haus.
-- **"Was kostet ein Lauf?"** → Steht im Protokoll (`usage.jsonl`) und in der Zusammenfassung im Frontend.
+- **"Was ist mit Websuche – ist das nicht unsicher?"** → Standardmäßig aus. Wenn explizit aktiviert (`--web-search`), blockiert ein Outbound-DLP-Filter PII/Secrets, Snippets werden auf Prompt-Injections gesäubert und der Post-Guardrail prüft, dass keine `web#`-URLs halluziniert wurden.
+- **"Was kostet ein Lauf?"** → Steht im Protokoll (`usage.jsonl`) und in der Zusammenfassung im Frontend; bei DeepSeek als **geschätzt** markiert (`cost_estimated`).

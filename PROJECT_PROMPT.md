@@ -42,6 +42,11 @@ beeyondminds/
 │   ├── prompts/                 # Nicolas   01_explore.md, 02_solve.md, 03_critic.md
 │   ├── run.py                   # Nicolas   CLI, pipeline, prompt filling, compute loop, results.json
 │   ├── llm.py                   # Nicolas   model access, JSON parsing, usage tracking
+│   ├── store.py                 # Nicolas   local sqlite3 config store (presets, keys, workspaces, auth)
+│   ├── server.py                # Nicolas   local HTTP bridge + /api endpoints
+│   ├── search.py                # Nicolas   opt-in web search (Brave/Tavily/SearXNG/Wikipedia)
+│   ├── bench.py                 # Nicolas   offline + live benchmark
+│   ├── mcp_server.py            # Nicolas   MCP tools for VS Code / Cursor / Claude
 │   └── data_tools.py            # Patricia  load, profile, checks, compute, context, knowledge
 ├── missions/                    # Patricia  _template.yaml + example missions
 ├── data/                        #           datasets, one folder per topic (read-only), e.g. data/uc1_sales_kpis/
@@ -119,13 +124,19 @@ The backend writes, the frontend only reads:
   "mission": "uc1_sales_kpis",
   "run_id": "20261205-1400-uc1_sales_kpis",
   "summary": {"items": 10, "verified": 6, "uncertain": 3, "escalated": 1,
-              "traps_found": 7, "tokens": 48210, "cost_usd": 0.41},
+              "traps_found": 7, "tokens": 48210, "cost_usd": 0.41,
+              "cost_estimated": false},
   "traps": [{"type": "duplicate", "where": "file#id", "description": "...", "handling": "..."}],
   "items": [{
     "id": "Q03", "task_id": "T1-1", "question": "...", "answer": "...", "details": {},
     "status": "verified|uncertain|escalated", "confidence": 0.82,
     "method": "...", "sources": ["file#id"],
-    "pro": ["..."], "contra": ["..."], "open_points": ["..."]
+    "pro": ["..."], "contra": ["..."], "open_points": ["..."],
+    "critic": {
+      "status": "verified|uncertain|escalated",
+      "pro": ["..."], "contra": ["..."], "rule_violations": [],
+      "better_answer": null, "open_points": ["..."], "model": "..."
+    }
   }],
   "open_questions": [{"question": "...", "recommendation": "..."}],
   "conflicts": [{"topic": "...", "sources": ["file#id"], "description": "..."}]
@@ -146,7 +157,7 @@ The backend writes, the frontend only reads:
 | 5 | final runs | edge cases in checks | polish | demo works twice, also on an unseen folder |
 
 ## 8. Coding rules (backend)
-- Python 3.11; only `openai`, `python-dotenv`, `pyyaml`, `pandas`. No frameworks, no database.
+- Python 3.11; only `openai`, `python-dotenv`, `pyyaml`, `pandas`. No frameworks. No server database – a local stdlib `sqlite3` config store is allowed for presets, keys and workspaces (`runs/config.db`, gitignored); all execution results stay file-based.
 - **No topic-specific code, file names or column names in `harness/`.** Special cases go into the mission file.
 - API key only from `.env`; never print, log or commit it. `.env` and `runs/` are gitignored.
 - Every LLM call goes through `llm.chat()`; token usage is always tracked.

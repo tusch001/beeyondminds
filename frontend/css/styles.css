@@ -779,6 +779,65 @@ body {
   box-shadow: var(--glow-strong), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
+.perk-card.active::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 16px;
+  padding: 1px;
+  background: linear-gradient(145deg, rgba(167, 139, 250, 0.85), rgba(99, 102, 241, 0.25));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.perk-card {
+  position: relative;
+}
+
+.workspace-list {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.workspace-card {
+  background: rgba(23, 20, 48, 0.55);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 0.5rem 0.6rem;
+  cursor: pointer;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.workspace-card:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--glow-soft);
+}
+
+.workspace-card.active {
+  border-color: rgba(196, 181, 253, 0.55);
+  background: linear-gradient(145deg, rgba(124, 92, 255, 0.22) 0%, rgba(30, 25, 62, 0.75) 100%);
+  box-shadow: var(--glow-strong);
+}
+
+.critic-target-box {
+  border: 1px dashed var(--color-border);
+  border-radius: 12px;
+  padding: 0.65rem 0.75rem;
+  background: rgba(15, 13, 32, 0.35);
+}
+
+.critic-target-box summary {
+  cursor: pointer;
+  color: var(--color-text-secondary, #b8b3d9);
+  list-style: none;
+}
+
+.critic-target-box summary::-webkit-details-marker {
+  display: none;
+}
+
 .app-modal-content {
   background: rgba(18, 16, 38, 0.94);
   backdrop-filter: blur(22px);

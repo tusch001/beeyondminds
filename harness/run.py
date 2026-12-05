@@ -273,13 +273,23 @@ def _extract_item_question(task: dict[str, Any], item: dict[str, Any]) -> str:
     return f"{task['task']} ({item.get('id', task['id'])})"
 
 
-def _step_model(mission: dict[str, Any], step: str, cli_model: str | None) -> str | None:
-    if cli_model:
-        return cli_model
+def _step_model(
+    mission: dict[str, Any],
+    step: str,
+    cli_model: str | None = None,
+    *,
+    step_override: str | None = None,
+) -> str | None:
+    """Resolve the model for one pipeline step.
+
+    Priority: explicit per-step override (UI/CLI) > mission `models:` block > global CLI/model default.
+    """
+    if step_override:
+        return step_override
     models_cfg = mission.get("models") or {}
     if isinstance(models_cfg, dict) and models_cfg.get(step):
         return str(models_cfg[step])
-    return None
+    return cli_model
 
 
 # ---------------------------------------------------------------------------
@@ -541,6 +551,10 @@ def _critic_item(
 
     critic["id"] = item_id
     critic["task_id"] = task["id"]
+    try:
+        critic["_model"] = model or llm.resolve_config("critic")["model"]
+    except RuntimeError:
+        critic["_model"] = model or ""
     return critic, computations, searches
 
 
@@ -566,12 +580,16 @@ def _check_post_guardrails(
     )
     payload_lower = payload_text.lower()
 
+    # Do not flag digits inside URLs, citations or identifiers as phone numbers.
+    pii_text = re.sub(r"https?://\S+", " ", payload_text)
+    pii_text = re.sub(r"\b[\w./\\-]+#[\w./\\-]+", " ", pii_text)
+
     checks_cfg = mission.get("checks") or {}
     pii_enabled = checks_cfg.get("pii", True) if isinstance(checks_cfg, dict) else True
 
     if pii_enabled:
         for label, pattern in _PII_PATTERNS:
-            hits = pattern.findall(payload_text)
+            hits = pattern.findall(pii_text)
             if hits:
                 warnings.append(f"Guardrail: potential {label} PII detected in output ({len(hits)} match(es)).")
                 guard_status = _stricter_status(guard_status, "escalated")
@@ -712,6 +730,18 @@ def _merge_item(
     if not isinstance(details, dict):
         details = {"value": details} if details is not None else {}
 
+    critic_detail: dict[str, Any] | None = None
+    if critic:
+        critic_detail = {
+            "status": critic_status,
+            "pro": _dedup_str(_as_list_of_str(critic.get("pro"))),
+            "contra": _dedup_str(_as_list_of_str(critic.get("contra"))),
+            "rule_violations": rule_violations,
+            "better_answer": better_answer or None,
+            "open_points": _dedup_str(_as_list_of_str(critic.get("open_points"))),
+            "model": str(critic.get("_model") or ""),
+        }
+
     merged: dict[str, Any] = {
         "id": str(solve.get("id", "")),
         "task_id": str(solve.get("task_id", "")),
@@ -725,6 +755,7 @@ def _merge_item(
         "pro": pro,
         "contra": contra,
         "open_points": open_points,
+        "critic": critic_detail,
     }
 
     guard_status, guard_warnings = _check_post_guardrails(
@@ -738,12 +769,13 @@ def _merge_item(
     return merged
 
 
-def _summarize_usage(run_dir: Path) -> tuple[int, float]:
+def _summarize_usage(run_dir: Path) -> tuple[int, float, bool]:
     usage_path = run_dir / "usage.jsonl"
     if not usage_path.exists():
-        return 0, 0.0
+        return 0, 0.0, False
     total_tokens = 0
     total_cost = 0.0
+    estimated = False
     for line in usage_path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
@@ -751,9 +783,11 @@ def _summarize_usage(run_dir: Path) -> tuple[int, float]:
             row = json.loads(line)
             total_tokens += int(row.get("prompt_tokens", 0)) + int(row.get("completion_tokens", 0))
             total_cost += float(row.get("cost_usd", 0.0))
+            if row.get("cost_estimated"):
+                estimated = True
         except Exception:
             continue
-    return total_tokens, round(total_cost, 6)
+    return total_tokens, round(total_cost, 6), estimated
 
 
 def _merge_traps(checks: list[dict[str, Any]], explore: dict[str, Any]) -> list[dict[str, Any]]:
@@ -855,21 +889,26 @@ def _build_proposals(mission_name: str, explore: dict[str, Any], merged_items: l
     return proposals
 
 
-def _update_index(run_id: str, mission_name: str, created: str) -> None:
+def _update_index(
+    run_id: str,
+    mission_name: str,
+    created: str,
+    workspace_id: str | None = None,
+) -> None:
     index_path = RUNS_DIR / "index.json"
     entries = _read_json(index_path, default=[])
     if not isinstance(entries, list):
         entries = []
     entries = [e for e in entries if isinstance(e, dict) and e.get("run_id") != run_id]
-    entries.insert(
-        0,
-        {
-            "run_id": run_id,
-            "mission": mission_name,
-            "created": created,
-            "path": f"{run_id}/results.json",
-        },
-    )
+    entry: dict[str, Any] = {
+        "run_id": run_id,
+        "mission": mission_name,
+        "created": created,
+        "path": f"{run_id}/results.json",
+    }
+    if workspace_id:
+        entry["workspace_id"] = workspace_id
+    entries.insert(0, entry)
     _write_json(index_path, entries)
 
 
@@ -889,25 +928,23 @@ def run(
     question: str | None = None,
     data_dir: str | None = None,
     web_search: bool | None = None,
+    workspace_id: str | None = None,
+    critic_model: str | None = None,
 ) -> str:
     """Run the full pipeline for one mission (or an ad-hoc --question), write runs/<run_id>/*.json,
     update runs/index.json. Returns run_id."""
     if mission_path:
         mission = _load_mission(mission_path)
-        web_search_enabled = bool(web_search) if web_search is not None else bool(mission.get("web_search", False))
     elif question:
-        web_search_enabled = bool(web_search) if web_search is not None else False
-        folder_name = Path(data_dir).name if data_dir else "adhoc_qa"
-        cite_rule = (
-            "Cite every factual claim with file#id or web#<url> returned in a WEB SEARCH round."
-            if web_search_enabled
-            else "Cite every factual claim with file#id; never invent web# URLs when web search is disabled."
-        )
+        if workspace_id:
+            folder_name = re.sub(r"[^A-Za-z0-9._-]+", "_", workspace_id).strip("_")[:32] or "workspace"
+        else:
+            folder_name = Path(data_dir).name if data_dir else "adhoc_qa"
         mission = {
             "name": f"qa_{folder_name}",
             "data_dir": data_dir or "",
-            "goal": f"Answer the user question accurately and verify all facts: {question}",
-            "rules": [cite_rule],
+            "goal": f"Answer the user accurately in the user's language: {question}",
+            "rules": [],
         }
     else:
         raise ValueError("Provide either --mission <path> or --question <text>.")
@@ -927,14 +964,14 @@ def run(
     # Determine worker count & context budget (one generous default; tune for your model via LLM_MAX_CONTEXT_CHARS).
     solve_model = _step_model(mission, "solve", model)
     explore_model = _step_model(mission, "explore", model)
-    critic_model = _step_model(mission, "critic", model)
+    critic_model_resolved = _step_model(mission, "critic", model, step_override=critic_model)
     solve_cfg = llm.resolve_config("solve", model=solve_model)
     if workers is None:
         workers = 1 if solve_cfg["local"] else 2
     workers = max(1, workers)
     max_context_chars = int(os.getenv("LLM_MAX_CONTEXT_CHARS", "24000"))
 
-    # 0. Load data, profile, checks & approved knowledge (optional for pure web Q&A)
+    # 0. Load data, profile, checks & approved knowledge (optional when workspace has no dataset)
     if resolved_data_dir and resolved_data_dir.exists():
         ds = data_tools.load(str(resolved_data_dir))
         prof = data_tools.profile(ds)
@@ -946,17 +983,51 @@ def run(
     _write_json(run_dir / "profile.json", prof)
     _write_json(run_dir / "checks.json", checks)
 
+    has_dataset = bool(ds.tables or ds.texts)
+    if web_search is not None:
+        web_search_enabled = bool(web_search)
+    elif mission_path:
+        web_search_enabled = bool(mission.get("web_search", False))
+    else:
+        # Smart routing for chat: empty workspace -> auto-enable DLP-guarded web search;
+        # workspace with datasets -> keep web search OFF by default so data stays local.
+        web_search_enabled = not has_dataset
+
+    if question and not mission_path:
+        if has_dataset:
+            mission["rules"] = [
+                "Answer in the user's language based strictly on the loaded workspace files.",
+                "Cite every factual claim with file#id"
+                + (" (or web#<url> from WEB SEARCH results)." if web_search_enabled else "; never invent web# URLs."),
+            ]
+        else:
+            mission["rules"] = [
+                "No local dataset is loaded. Respond naturally and helpfully in the user's language.",
+                "For casual/opinion statements, reply conversationally with status 'verified' (do NOT say 'cannot be verified because no dataset is loaded').",
+                (
+                    "For factual or current-event questions, use \"search\": \"3-6 keywords\" to verify via web search and cite ONLY web#<url> returned in WEB SEARCH results."
+                    if web_search_enabled
+                    else "Web search is disabled; answer from general knowledge and mark uncertain facts clearly without inventing web# URLs."
+                ),
+            ]
+
     try:
         knowledge = data_tools.load_knowledge(mission) or ""
     except NotImplementedError:
         knowledge = ""
 
     if question:
-        ac = (
-            "Factually verified with explicit sources (file#id or web#<url> from actual WEB SEARCH results)."
-            if web_search_enabled
-            else "Factually verified with explicit local sources (file#id) or explicitly marked uncertain if no data is available. Do not invent web URLs."
-        )
+        if has_dataset:
+            ac = (
+                "Grounded in the loaded workspace files with explicit file#id sources"
+                + (" (or web#<url> from actual WEB SEARCH results)." if web_search_enabled else ". Do not invent web URLs.")
+            )
+        else:
+            ac = (
+                "Helpful response in the user's language; factual claims verified via WEB SEARCH (web#<url> only from real results), casual chat answered naturally."
+                if web_search_enabled
+                else "Helpful response in the user's language; no invented web URLs."
+            )
         tasks = [
             {
                 "id": "Q1",
@@ -1120,7 +1191,7 @@ def run(
 
     critics_by_key: dict[str, dict[str, Any]] = {}
     if not skip_critic:
-        critic_cfg = llm.resolve_config("critic", model=critic_model)
+        critic_cfg = llm.resolve_config("critic", model=critic_model_resolved)
         critic_workers = 1 if critic_cfg["local"] else workers
 
         def _work_critic(
@@ -1142,7 +1213,7 @@ def run(
                     solve_answer=ans_obj,
                     prior_results=list(prior_results),
                     run_id=run_id,
-                    model=critic_model,
+                    model=critic_model_resolved,
                     web_search_enabled=web_search_enabled,
                 )
                 return key, c_out, c_comps, c_srchs
@@ -1218,7 +1289,7 @@ def run(
     merged_items.sort(key=lambda x: -STATUS_ORDER.get(x["status"], 1))
 
     traps = _merge_traps(checks + neutralized_traps, explore)
-    total_tokens, total_cost = _summarize_usage(run_dir)
+    total_tokens, total_cost, cost_estimated = _summarize_usage(run_dir)
 
     open_questions = [
         {"question": str(q.get("question", "")), "recommendation": str(q.get("recommendation", ""))}
@@ -1255,6 +1326,7 @@ def run(
             "traps_found": len(traps),
             "tokens": total_tokens,
             "cost_usd": total_cost,
+            "cost_estimated": cost_estimated,
         },
         "traps": traps,
         "items": merged_items,
@@ -1263,7 +1335,7 @@ def run(
     }
 
     _write_json(run_dir / "results.json", results)
-    _update_index(run_id, mission_name, created)
+    _update_index(run_id, mission_name, created, workspace_id=workspace_id)
 
     # 5. Save knowledge proposals (human approves them into wiki/)
     proposals = _build_proposals(mission_name, explore, merged_items)
@@ -1283,6 +1355,7 @@ def main() -> None:
     p.add_argument("--web-search", action="store_true", help="enable DLP-guarded web search (opt-in)")
     p.add_argument("--limit", type=int, default=None, help="max items per task (for development)")
     p.add_argument("--model", default=None, help="override LLM_MODEL for all steps")
+    p.add_argument("--critic-model", default=None, help="override model for the CRITIC step only")
     p.add_argument("--resume", default=None, help="existing run_id to resume from checkpoints")
     p.add_argument("--skip-critic", action="store_true", help="skip CRITIC step (dev mode)")
     p.add_argument("--workers", type=int, default=None, help="parallel workers (default: 1 local, 2 cloud)")
@@ -1300,6 +1373,7 @@ def main() -> None:
         question=a.question,
         data_dir=a.data_dir,
         web_search=True if a.web_search else None,
+        critic_model=a.critic_model,
     )
     print(run_id)
     if a.question:

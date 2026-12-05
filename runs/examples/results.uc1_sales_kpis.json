@@ -1,0 +1,721 @@
+{
+  "mission": "uc1_sales_kpis",
+  "run_id": "20261205-173714-uc1_sales_kpis",
+  "created": "2026-12-05T17:37:14+01:00",
+  "summary": {
+    "items": 3,
+    "verified": 0,
+    "uncertain": 2,
+    "escalated": 1,
+    "traps_found": 19,
+    "tokens": 81355,
+    "cost_usd": 0.024699,
+    "cost_estimated": true
+  },
+  "traps": [
+    {
+      "type": "duplicate",
+      "where": "uc1_dealers.csv#A03",
+      "description": "Column 'dealer_id' has 2 duplicate ID(s) (4 rows total; examples: uc1_dealers.csv#A03, uc1_dealers.csv#B07).",
+      "handling": "Check whether duplicate IDs represent versions, updates, or accidental copies."
+    },
+    {
+      "type": "duplicate",
+      "where": "uc1_deliveries_invoices.csv#DL000742",
+      "description": "42 row(s) share the same (delivery_date, order_id) combination despite normally unique pairs (examples: DL000742, DL000746, DL000757, DL000122, DL000676, DL000397).",
+      "handling": "Verify whether repeated (date, reference ID) entries are duplicate records."
+    },
+    {
+      "type": "duplicate",
+      "where": "uc1_orders.csv",
+      "description": "6 exact duplicate row(s) found (examples: uc1_orders.csv#O000312, uc1_orders.csv#O000774, uc1_orders.csv#O000123, uc1_orders.csv#O000060).",
+      "handling": "Deduplicate exact copies before counting or aggregating."
+    },
+    {
+      "type": "duplicate",
+      "where": "uc1_orders.csv#O000312",
+      "description": "Column 'order_id' has 6 duplicate ID(s) (12 rows total; examples: uc1_orders.csv#O000312, uc1_orders.csv#O000774, uc1_orders.csv#O000123, uc1_orders.csv#O000060, uc1_orders.csv#O000197).",
+      "handling": "Check whether duplicate IDs represent versions, updates, or accidental copies."
+    },
+    {
+      "type": "missing_values",
+      "where": "uc1_deliveries_invoices.csv#DL000197",
+      "description": "Missing/empty values in uc1_deliveries_invoices.csv: invoice_date: 5/761 (0.7%)",
+      "handling": "Account for missing fields explicitly; do not silently drop or impute without noting impact."
+    },
+    {
+      "type": "missing_values",
+      "where": "uc1_kpi_glossary.csv#K07",
+      "description": "Missing/empty values in uc1_kpi_glossary.csv: remark: 3/12 (25.0%)",
+      "handling": "Account for missing fields explicitly; do not silently drop or impute without noting impact."
+    },
+    {
+      "type": "missing_values",
+      "where": "uc1_orders.csv#O000478",
+      "description": "Missing/empty values in uc1_orders.csv: market: 12/806 (1.5%); list_price_local: 8/806 (1.0%); cancellation_date: 749/806 (92.9%)",
+      "handling": "Account for missing fields explicitly; do not silently drop or impute without noting impact."
+    },
+    {
+      "type": "missing_values",
+      "where": "uc1_plan.csv#row_1",
+      "description": "Missing/empty values in uc1_plan.csv: note: 200/228 (87.7%)",
+      "handling": "Account for missing fields explicitly; do not silently drop or impute without noting impact."
+    },
+    {
+      "type": "mixed_date_formats",
+      "where": "uc1_fx_rates.csv#month",
+      "description": "Column 'month' mixes date formats: YYYY-MM: 48 (e.g. '2025-01'), other: 2 (e.g. '2026-ALL').",
+      "handling": "Normalize dates carefully (e.g. dt()) and flag ambiguous day/month formats."
+    },
+    {
+      "type": "mixed_date_formats",
+      "where": "uc1_orders.csv#order_date",
+      "description": "Column 'order_date' mixes date formats: DD.MM.YYYY: 16 (e.g. '04.12.2025'), YYYY-MM-DD: 790 (e.g. '2025-11-28').",
+      "handling": "Normalize dates carefully (e.g. dt()) and flag ambiguous day/month formats."
+    },
+    {
+      "type": "spelling_variant",
+      "where": "uc1_orders.csv#model",
+      "description": "Column 'model' has spelling/case/spacing variants: 'VANTO L' vs 'Vanto L' vs 'Vanto L '; 'VANTO S' vs 'Vanto S' vs 'Vanto-S'; 'VANTO LE' vs 'Vanto Le'; 'Vanto L e' vs 'Vanto L-e'; 'Cargo Mini E' vs 'Cargo Mini e'.",
+      "handling": "Normalize case and whitespace before grouping or filtering."
+    },
+    {
+      "type": "orphan_id",
+      "where": "uc1_deliveries_invoices.csv#order_id",
+      "description": "3 value(s) in 'order_id' of uc1_deliveries_invoices.csv do not exist in uc1_orders.csv (examples: O914207, O938915, O995292).",
+      "handling": "Do not silently drop unmatched records on inner join; use left join and report orphans."
+    },
+    {
+      "type": "suspicious",
+      "where": "uc1_orders.csv#O000572",
+      "description": "Order date 2026-09-17 lies in the future relative to the other data (orders span 2025–2026); future-dated orders may distort period KPIs and should be flagged.",
+      "handling": "Flagged during EXPLORE step for human review."
+    },
+    {
+      "type": "suspicious",
+      "where": "uc1_deliveries_invoices.csv#DL000236",
+      "description": "Delivery date 2026-05-03 and invoice date 2026-05-08 are in the future; future invoices would inflate invoiced-unit KPIs.",
+      "handling": "Flagged during EXPLORE step for human review."
+    },
+    {
+      "type": "suspicious",
+      "where": "uc1_retail_registrations.csv#row_1",
+      "description": "Registrations table has no order or invoice reference, so retail (registrations) cannot be reconciled to orders/invoices; cross-KPI consistency is unverifiable.",
+      "handling": "Flagged during EXPLORE step for human review."
+    },
+    {
+      "type": "contradiction",
+      "where": "uc1_kpi_glossary.csv#K01, uc1_kpi_glossary.csv#K02",
+      "description": "K01 defines Sales (units) as invoiced vehicles net of credit notes (invoice/delivery basis); K02 defines the same term as ordered vehicles with cancellations removed (order-intake basis). Same term, two different measurement points and populations.",
+      "handling": "Conflicting sources/rules identified. Human decision needed."
+    },
+    {
+      "type": "contradiction",
+      "where": "uc1_kpi_glossary.csv#K03",
+      "description": "K03 includes dealer demo vehicles in retail, but its own remark states Market C excludes dealer demo vehicles. The definition is therefore market-dependent and not uniform.",
+      "handling": "Conflicting sources/rules identified. Human decision needed."
+    },
+    {
+      "type": "contradiction",
+      "where": "uc1_plan.csv#row_1, uc1_kpi_glossary.csv#K01, uc1_kpi_glossary.csv#K02",
+      "description": "Plan rows are stated on 'order intake' basis, while K01 measures invoiced units. Plan-vs-actual comparisons mix two different KPI bases unless aligned.",
+      "handling": "Conflicting sources/rules identified. Human decision needed."
+    },
+    {
+      "type": "contradiction",
+      "where": "uc1_plan.csv#row_1, uc1_fx_rates.csv#row_1",
+      "description": "Plan uses 'budget rate' FX basis, while actuals can only be converted with the monthly average rates in the FX table. EUR figures from plan and actuals are therefore not directly comparable.",
+      "handling": "Conflicting sources/rules identified. Human decision needed."
+    }
+  ],
+  "items": [
+    {
+      "id": "Q01",
+      "task_id": "T1-1",
+      "question": "How many vans did Market A sell in Q3 2026?",
+      "answer": "unknown – cannot be determined from the given data without a definition choice; the question is ambiguous ('sell' = invoiced K01 vs order intake K02) and 'vans' is not a defined filter.",
+      "details": {
+        "question": "How many vans did Market A sell in Q3 2026?",
+        "ambiguities": [
+          "'sell' could mean invoiced units (K01) or order intake net of cancellations (K02) – two different populations and measurement points",
+          "'vans' is not a defined attribute; model names (e.g. 'Vanto L', 'VANTO L') and dealer names contain 'Vans' but no vehicle-segment field exists in the tables",
+          "Market A attribution depends on K07 (market at transaction time) vs K08 (current master data); dealer B07 moved B->C on 2026-07-01, so market assignment matters for moved dealers"
+        ],
+        "assumption_if_forced": "If 'sell' = K01 invoiced units and 'vans' = all models (no segment field available), the count would be the sum of qty in uc1_deliveries_invoices.csv for dealers in Market A with delivery/invoice date in 2026-07-01..2026-09-30. This is NOT computed here because the 'vans' filter cannot be applied from the data.",
+        "kpi_definition": "Not resolvable: K01 (invoiced, net of credit notes) vs K02 (order intake, cancellations removed) – see uc1_kpi_glossary.csv#K01 and #K02",
+        "data_source": "uc1_deliveries_invoices.csv (K01 basis) or uc1_orders.csv (K02 basis); dealer market from uc1_dealers.csv",
+        "filters": "Market A; Q3 2026 = 2026-07-01..2026-09-30; model/segment filter for 'vans' = unknown"
+      },
+      "status": "escalated",
+      "confidence": 0.2,
+      "method": "No single definition applied. Question is ambiguous on two axes (sales basis, 'vans' segment). Per rule 9, both definitions are named and the impact stated instead of silently picking one.",
+      "sources": [
+        "uc1_questions.csv#Q01",
+        "uc1_kpi_glossary.csv#K01",
+        "uc1_kpi_glossary.csv#K02",
+        "uc1_kpi_glossary.csv#K07",
+        "uc1_kpi_glossary.csv#K08",
+        "uc1_dealers.csv#B07",
+        "uc1_deliveries_invoices.csv#DL000236",
+        "uc1_orders.csv#O000572"
+      ],
+      "pro": [
+        "K01 and K02 define the same term 'Sales (units)' differently (uc1_kpi_glossary.csv#K01, #K02), so a single number would be misleading.",
+        "No column in uc1_orders.csv or uc1_deliveries_invoices.csv identifies a vehicle segment ('vans'), so the 'vans' filter cannot be applied without a rule.",
+        "Market attribution is itself contested (K07 vs K08) and dealer B07 changed market from B to C on 2026-07-01 (uc1_dealers.csv#B07), which falls inside Q3 2026.",
+        "K01 and K02 both define 'Sales (units)' differently (uc1_kpi_glossary.csv#K01, #K02), so a single number would be misleading – the answer correctly names both.",
+        "No vehicle-segment column exists in uc1_orders.csv or uc1_deliveries_invoices.csv (profiles show model, customer_type, doc_type only), so a 'vans' filter cannot be applied from the data; the answer's claim that 'vans' is undefined is supported.",
+        "Market attribution is genuinely contested: K07 (market at transaction time) vs K08 (current master data) (uc1_kpi_glossary.csv#K07, #K08), and dealer B07 moved B->C on 2026-07-01 (uc1_dealers.csv#B07), inside Q3 2026."
+      ],
+      "contra": [
+        "A reasonable default exists: K01 invoiced basis is recommended as the default for 'sales' (explore-step recommendation), which would allow a count if 'vans' were defined.",
+        "If 'vans' is interpreted as all models, a count could be produced from uc1_deliveries_invoices.csv for Market A in Q3 2026.",
+        "The answer overstates the 'vans' problem: 'vans' is plausibly a model family. Models in uc1_orders.csv include 'Vanto L', 'Vanto S', 'VANTO L' (uc1_orders.csv#O000572, #O000110) – 'Vanto' is a van model name, so a model-based filter is derivable; declaring 'unknown' without stating this candidate rule is a gap.",
+        "The answer cites uc1_deliveries_invoices.csv#DL000236 as a source but that record is dealer A11, delivery 2026-05-03 (outside Q3 2026) – it does not support any Q3 2026 claim; similarly uc1_orders.csv#O000572 is dated 2026-09-17 (future-dated), which the answer itself flags as open.",
+        "The answer's 'assumption_if_forced' says the count 'would be the sum of qty' but does not actually compute it, so the acceptance criterion (explicit assumption) is only partially met – an explicit assumption with a number would be stronger.",
+        "Dealer A11 is 'closed 2026-03-31' (uc1_dealers.csv#A11) and A03 has a duplicate/old-name row (uc1_dealers.csv#A03 'Dealer A-03 Vans (old name)'), which the answer does not mention as affecting Market A dealer set.",
+        "Critic suggested alternative: State both KPI bases (K01 invoiced vs K02 order intake, uc1_kpi_glossary.csv#K01/#K02) and give two numbers: (a) K01: sum of qty in uc1_deliveries_invoices.csv for dealers whose market = A at transaction date (K07) with invoice_date in 2026-07-01..2026-09-30; (b) K02: sum of qty in uc1_orders.csv for market A with order_date in Q3 2026 and cancellation_date empty. Apply 'vans' as model family 'Vanto*' (explicit assumption, since no segment field exists) and flag that this is an assumption. Note dealer B07 moved B->C on 2026-07-01 (uc1_dealers.csv#B07) and A11 closed 2026-03-31 (uc1_dealers.csv#A11)."
+      ],
+      "open_points": [
+        "Clarify whether 'sell' means invoiced units (K01) or order intake net of cancellations (K02).",
+        "Clarify how 'vans' is defined – no segment field exists in the provided tables; is it a model list, a dealer attribute, or all models?",
+        "Confirm market attribution rule: K07 (market at transaction time) vs K08 (current master data), especially for dealer B07 which moved from B to C on 2026-07-01.",
+        "Confirm whether future-dated records (e.g. order O000572 dated 2026-09-17) are in scope for Q3 2026.",
+        "Confirm whether 'vans' = Vanto model family or another rule (no segment field in data).",
+        "Confirm K01 vs K02 as the 'sell' basis for Q01.",
+        "Confirm K07 vs K08 market attribution for moved dealer B07.",
+        "Confirm treatment of future-dated order O000572 (2026-09-17)."
+      ],
+      "critic": {
+        "status": "uncertain",
+        "pro": [
+          "K01 and K02 both define 'Sales (units)' differently (uc1_kpi_glossary.csv#K01, #K02), so a single number would be misleading – the answer correctly names both.",
+          "No vehicle-segment column exists in uc1_orders.csv or uc1_deliveries_invoices.csv (profiles show model, customer_type, doc_type only), so a 'vans' filter cannot be applied from the data; the answer's claim that 'vans' is undefined is supported.",
+          "Market attribution is genuinely contested: K07 (market at transaction time) vs K08 (current master data) (uc1_kpi_glossary.csv#K07, #K08), and dealer B07 moved B->C on 2026-07-01 (uc1_dealers.csv#B07), inside Q3 2026."
+        ],
+        "contra": [
+          "The answer overstates the 'vans' problem: 'vans' is plausibly a model family. Models in uc1_orders.csv include 'Vanto L', 'Vanto S', 'VANTO L' (uc1_orders.csv#O000572, #O000110) – 'Vanto' is a van model name, so a model-based filter is derivable; declaring 'unknown' without stating this candidate rule is a gap.",
+          "The answer cites uc1_deliveries_invoices.csv#DL000236 as a source but that record is dealer A11, delivery 2026-05-03 (outside Q3 2026) – it does not support any Q3 2026 claim; similarly uc1_orders.csv#O000572 is dated 2026-09-17 (future-dated), which the answer itself flags as open.",
+          "The answer's 'assumption_if_forced' says the count 'would be the sum of qty' but does not actually compute it, so the acceptance criterion (explicit assumption) is only partially met – an explicit assumption with a number would be stronger.",
+          "Dealer A11 is 'closed 2026-03-31' (uc1_dealers.csv#A11) and A03 has a duplicate/old-name row (uc1_dealers.csv#A03 'Dealer A-03 Vans (old name)'), which the answer does not mention as affecting Market A dealer set."
+        ],
+        "rule_violations": [],
+        "better_answer": "State both KPI bases (K01 invoiced vs K02 order intake, uc1_kpi_glossary.csv#K01/#K02) and give two numbers: (a) K01: sum of qty in uc1_deliveries_invoices.csv for dealers whose market = A at transaction date (K07) with invoice_date in 2026-07-01..2026-09-30; (b) K02: sum of qty in uc1_orders.csv for market A with order_date in Q3 2026 and cancellation_date empty. Apply 'vans' as model family 'Vanto*' (explicit assumption, since no segment field exists) and flag that this is an assumption. Note dealer B07 moved B->C on 2026-07-01 (uc1_dealers.csv#B07) and A11 closed 2026-03-31 (uc1_dealers.csv#A11).",
+        "open_points": [
+          "Confirm whether 'vans' = Vanto model family or another rule (no segment field in data).",
+          "Confirm K01 vs K02 as the 'sell' basis for Q01.",
+          "Confirm K07 vs K08 market attribution for moved dealer B07.",
+          "Confirm treatment of future-dated order O000572 (2026-09-17)."
+        ],
+        "model": "deepseek-chat"
+      }
+    },
+    {
+      "id": "T1-2",
+      "task_id": "T1-2",
+      "question": "Build a data quality report for the input files.",
+      "answer": "Data quality report built across 6 input files. Key findings: 6 exact duplicate order rows (6 duplicate order_ids), 12 orders with missing market, 13 raw model spellings collapsing to 8 (spelling variants), 27 repeated (delivery_date, order_id) invoice pairs, 3 orphan invoices (order_id not in orders), 5 unparseable invoice dates, 2 duplicate dealer_id rows (A03 old name + B07 market move), 749 blank cancellation_date values (expected, not an error). No exact duplicate rows in invoices, plan or retail.",
+      "details": {
+        "files_profiled": [
+          "uc1_orders.csv (806 rows)",
+          "uc1_deliveries_invoices.csv (761 rows)",
+          "uc1_dealers.csv (32 rows)",
+          "uc1_fx_rates.csv (50 rows)",
+          "uc1_kpi_glossary.csv (12 rows)",
+          "uc1_plan.csv (228 rows)",
+          "uc1_retail_registrations.csv (587 rows)"
+        ],
+        "duplicates": {
+          "orders_exact_dup_rows": 6,
+          "orders_dup_order_id": 6,
+          "invoices_exact_dup_rows": 0,
+          "invoices_dup_delivery_id": 0,
+          "invoices_dup_delivery_order_pair": 27,
+          "dealers_dup_dealer_id": 2,
+          "dealers_exact_dup_rows": 0,
+          "plan_exact_dup_rows": 0,
+          "retail_exact_dup_rows": 0
+        },
+        "spelling_variants": {
+          "orders_model_raw_unique": 13,
+          "orders_model_upper_unique": 8,
+          "note": "e.g. 'Vanto L' vs 'VANTO L' vs 'Vanto L e' – case/whitespace variants collapse 13 raw to 8 normalised"
+        },
+        "mixed_date_formats": {
+          "orders_order_date_parse_fail": 0,
+          "orders_cancellation_date_parse_fail": 749,
+          "invoices_date_parse_fail": 5,
+          "retail_registration_month_parse_fail": 0,
+          "note": "cancellation_date parse failures are blank strings (no cancellation), not format errors; 5 invoice date parse failures are genuine mixed/invalid formats"
+        },
+        "missing_values": {
+          "orders_missing_market": 12,
+          "orders_cancellation_date_blank": 749,
+          "plan_missing_note": 0
+        },
+        "orphans": {
+          "invoices_orphan_order_id": 3,
+          "invoices_orphan_dealer_id": 0
+        },
+        "dealer_master_issues": {
+          "dup_dealer_id_A03": "two rows for A03 (current + 'old name')",
+          "dup_dealer_id_B07": "two validity rows, market B until 2026-06-30 then market C",
+          "A11_status": "closed 2026-03-31 but valid_to 9999-12-31 – inconsistent"
+        },
+        "fx_issues": {
+          "2026_ALL_rows": "2 rows with month='2026-ALL' and rate_type='budget rate (plan only)' – not a monthly rate, must not be applied to monthly conversions"
+        }
+      },
+      "status": "uncertain",
+      "confidence": 0.75,
+      "method": "Pandas profiling: exact-duplicate row counts, duplicated key counts, normalised (upper/strip) distinct model counts for spelling variants, dt() parse-failure counts for date columns, blank/NaN counts for missing values, and anti-join (isin) counts for orphan invoice order_ids and dealer_ids. No KPI definition applied – this is a pure data-quality inventory.",
+      "sources": [
+        "uc1_orders.csv#O000701",
+        "uc1_orders.csv#O000572",
+        "uc1_orders.csv#O000110",
+        "uc1_deliveries_invoices.csv#DL000382",
+        "uc1_deliveries_invoices.csv#DL000236",
+        "uc1_dealers.csv#A01",
+        "uc1_dealers.csv#A03",
+        "uc1_dealers.csv#B07",
+        "uc1_dealers.csv#A11",
+        "uc1_fx_rates.csv#row_1",
+        "uc1_plan.csv#row_1",
+        "uc1_kpi_glossary.csv#K01",
+        "uc1_kpi_glossary.csv#K02",
+        "uc1_kpi_glossary.csv#K03",
+        "uc1_tasks.csv#T1-2"
+      ],
+      "pro": [
+        "Duplicate order rows and duplicate order_ids both = 6, consistent with each other (uc1_orders.csv#O000701)",
+        "Model variants: 13 raw vs 8 normalised confirms spelling/case variants exist (uc1_orders.csv#O000110 shows 'VANTO L')",
+        "Orphan invoices = 3 order_ids in invoices not present in orders (uc1_deliveries_invoices.csv#DL000382)",
+        "Dealer master has 2 duplicated dealer_ids: A03 old-name row and B07 market-move rows (uc1_dealers.csv#A03, uc1_dealers.csv#B07)",
+        "FX table contains 2 non-monthly '2026-ALL' budget-rate rows that would corrupt monthly joins (uc1_fx_rates.csv#row_1)",
+        "Duplicate counts are internally consistent: orders_exact_dup_rows=6 equals orders_dup_order_id=6, so the 6 duplicate order rows are exact repeats of 6 order_ids (uc1_orders.csv#O000701).",
+        "Spelling variants are quantified: 13 raw model spellings collapse to 8 after upper/strip normalisation, and the samples confirm case variants ('Vanto L' vs 'VANTO L' vs 'Vanto L e') (uc1_orders.csv#O000110, uc1_orders.csv#O000572, uc1_orders.csv#O000701).",
+        "Orphan invoices = 3 order_ids present in invoices but absent from orders; orphan dealer_id = 0 (uc1_deliveries_invoices.csv#DL000382).",
+        "Dealer master duplicates are correctly identified: A03 appears twice (current + 'old name') and B07 appears twice as a market move B→C with valid_from 2026-07-01 (uc1_dealers.csv#A03, uc1_dealers.csv#B07).",
+        "A11 inconsistency is real: status 'closed 2026-03-31' but valid_to 9999-12-31 (uc1_dealers.csv#A11).",
+        "FX table does contain 2 non-monthly rows month='2026-ALL', rate_type='budget rate (plan only)' (uc1_fx_rates.csv#row_1).",
+        "The answer correctly flags that the 749 cancellation_date parse failures are blanks, not format errors, and does not count them as mixed date formats (uc1_orders.csv#O000701)."
+      ],
+      "contra": [
+        "The 27 repeated (delivery_date, order_id) invoice pairs may be legitimate split deliveries, not duplicates – per open question they must be confirmed before deduplication (uc1_deliveries_invoices.csv#DL000236)",
+        "The 749 cancellation_date parse failures are blank values (no cancellation), so they are not true format errors; counting them as 'mixed date formats' would overstate the problem (uc1_orders.csv#O000701)",
+        "The 5 invoice date parse failures were not individually inspected; they could be blank rather than mixed-format",
+        "Missing-market count of 12 uses blank+NaN; if whitespace-only values exist they are included but not itemised",
+        "The task acceptance criterion explicitly requires 'mixed date formats' to be detected and quantified. The answer reports only parse-failure counts and concludes 'no mixed date formats' implicitly; it never demonstrates whether any column actually mixes formats (e.g. ISO vs DD/MM/YYYY). The 5 invoice date parse failures are asserted to be 'genuine mixed/invalid formats' without inspection, while the answer's own contra admits they 'could be blank rather than mixed-format' – so the mixed-date-format criterion is not actually satisfied (uc1_deliveries_invoices.csv#DL000236).",
+        "The answer claims 'No exact duplicate rows in invoices, plan or retail' but does not report duplicate-key checks for retail_registrations (dealer_id+registration_month+model+customer_type) or plan (plan_version+market+model+month); only exact-row duplicates were tested, so duplicate aggregation rows could be missed (uc1_retail_registrations.csv, uc1_plan.csv).",
+        "Missing values are only quantified for orders.market (12) and plan.note (0). Other columns with potential missing values (orders.customer_type, orders.discount_pct, invoices.currency, retail.customer_type) are not profiled, so the 'missing values' criterion is only partially covered (uc1_orders.csv, uc1_deliveries_invoices.csv).",
+        "The answer states '6 exact duplicate order rows (6 duplicate order_ids)' but does not state whether the duplicate order_ids are exact row duplicates or same-id-different-content; the equality of the two counts is consistent with exact duplicates but not proof (uc1_orders.csv#O000701).",
+        "The 27 repeated (delivery_date, order_id) invoice pairs are labelled 'duplicates' in the duplicates block while the contra correctly notes they may be split deliveries; the headline answer presents them as a duplicate finding, which risks overstating duplication (uc1_deliveries_invoices.csv#DL000236).",
+        "The answer cites uc1_tasks.csv#T1-2 and glossary rows as sources, but the glossary definitions are not used in the data-quality inventory; citing them adds no evidential support and could imply a KPI definition was applied when the method says none was (uc1_kpi_glossary.csv#K01).",
+        "The answer does not report the row counts it profiled against the stated file sizes (e.g. orders 806 rows, invoices 761 rows) as a completeness check, so it cannot be verified that all rows were scanned (uc1_orders.csv, uc1_deliveries_invoices.csv).",
+        "Guardrail: cited record ID(s) not found in table: uc1_fx_rates.csv#row_1, uc1_plan.csv#row_1"
+      ],
+      "open_points": [
+        "Confirm whether the 27 repeated (delivery_date, order_id) invoice pairs are split deliveries or duplicates before deduplicating (see explore question on duplicate invoice rows).",
+        "Inspect the 5 unparseable invoice dates to classify them as blank vs mixed-format.",
+        "Resolve A03 duplicate dealer row (old name) and B07 market move using valid_from/valid_to per transaction date.",
+        "A11 status 'closed 2026-03-31' conflicts with valid_to 9999-12-31 – needs business confirmation.",
+        "Confirm treatment of '2026-ALL' FX budget-rate rows (recommendation: do not apply to monthly conversions).",
+        "Missing-market orders (12) must be reported alongside KPIs, not silently dropped.",
+        "Inspect the 5 unparseable invoice dates to classify blank vs mixed-format, and explicitly test each date column for mixed formats (ISO vs DD/MM/YYYY) to satisfy the 'mixed date formats' criterion.",
+        "Add duplicate-key checks for retail_registrations and plan (composite keys), not only exact-row duplicates.",
+        "Profile missing values across all columns, not just orders.market and plan.note.",
+        "Clarify whether the 6 duplicate order_ids are exact row duplicates or same-id-different-content.",
+        "Confirm whether the 27 repeated (delivery_date, order_id) invoice pairs are split deliveries before calling them duplicates."
+      ],
+      "critic": {
+        "status": "uncertain",
+        "pro": [
+          "Duplicate counts are internally consistent: orders_exact_dup_rows=6 equals orders_dup_order_id=6, so the 6 duplicate order rows are exact repeats of 6 order_ids (uc1_orders.csv#O000701).",
+          "Spelling variants are quantified: 13 raw model spellings collapse to 8 after upper/strip normalisation, and the samples confirm case variants ('Vanto L' vs 'VANTO L' vs 'Vanto L e') (uc1_orders.csv#O000110, uc1_orders.csv#O000572, uc1_orders.csv#O000701).",
+          "Orphan invoices = 3 order_ids present in invoices but absent from orders; orphan dealer_id = 0 (uc1_deliveries_invoices.csv#DL000382).",
+          "Dealer master duplicates are correctly identified: A03 appears twice (current + 'old name') and B07 appears twice as a market move B→C with valid_from 2026-07-01 (uc1_dealers.csv#A03, uc1_dealers.csv#B07).",
+          "A11 inconsistency is real: status 'closed 2026-03-31' but valid_to 9999-12-31 (uc1_dealers.csv#A11).",
+          "FX table does contain 2 non-monthly rows month='2026-ALL', rate_type='budget rate (plan only)' (uc1_fx_rates.csv#row_1).",
+          "The answer correctly flags that the 749 cancellation_date parse failures are blanks, not format errors, and does not count them as mixed date formats (uc1_orders.csv#O000701)."
+        ],
+        "contra": [
+          "The task acceptance criterion explicitly requires 'mixed date formats' to be detected and quantified. The answer reports only parse-failure counts and concludes 'no mixed date formats' implicitly; it never demonstrates whether any column actually mixes formats (e.g. ISO vs DD/MM/YYYY). The 5 invoice date parse failures are asserted to be 'genuine mixed/invalid formats' without inspection, while the answer's own contra admits they 'could be blank rather than mixed-format' – so the mixed-date-format criterion is not actually satisfied (uc1_deliveries_invoices.csv#DL000236).",
+          "The answer claims 'No exact duplicate rows in invoices, plan or retail' but does not report duplicate-key checks for retail_registrations (dealer_id+registration_month+model+customer_type) or plan (plan_version+market+model+month); only exact-row duplicates were tested, so duplicate aggregation rows could be missed (uc1_retail_registrations.csv, uc1_plan.csv).",
+          "Missing values are only quantified for orders.market (12) and plan.note (0). Other columns with potential missing values (orders.customer_type, orders.discount_pct, invoices.currency, retail.customer_type) are not profiled, so the 'missing values' criterion is only partially covered (uc1_orders.csv, uc1_deliveries_invoices.csv).",
+          "The answer states '6 exact duplicate order rows (6 duplicate order_ids)' but does not state whether the duplicate order_ids are exact row duplicates or same-id-different-content; the equality of the two counts is consistent with exact duplicates but not proof (uc1_orders.csv#O000701).",
+          "The 27 repeated (delivery_date, order_id) invoice pairs are labelled 'duplicates' in the duplicates block while the contra correctly notes they may be split deliveries; the headline answer presents them as a duplicate finding, which risks overstating duplication (uc1_deliveries_invoices.csv#DL000236).",
+          "The answer cites uc1_tasks.csv#T1-2 and glossary rows as sources, but the glossary definitions are not used in the data-quality inventory; citing them adds no evidential support and could imply a KPI definition was applied when the method says none was (uc1_kpi_glossary.csv#K01).",
+          "The answer does not report the row counts it profiled against the stated file sizes (e.g. orders 806 rows, invoices 761 rows) as a completeness check, so it cannot be verified that all rows were scanned (uc1_orders.csv, uc1_deliveries_invoices.csv)."
+        ],
+        "rule_violations": [],
+        "better_answer": null,
+        "open_points": [
+          "Inspect the 5 unparseable invoice dates to classify blank vs mixed-format, and explicitly test each date column for mixed formats (ISO vs DD/MM/YYYY) to satisfy the 'mixed date formats' criterion.",
+          "Add duplicate-key checks for retail_registrations and plan (composite keys), not only exact-row duplicates.",
+          "Profile missing values across all columns, not just orders.market and plan.note.",
+          "Clarify whether the 6 duplicate order_ids are exact row duplicates or same-id-different-content.",
+          "Confirm whether the 27 repeated (delivery_date, order_id) invoice pairs are split deliveries before calling them duplicates."
+        ],
+        "model": "deepseek-chat"
+      }
+    },
+    {
+      "id": "T1-3",
+      "task_id": "T1-3",
+      "question": "Propose one consistent KPI glossary.",
+      "answer": "Proposed one consistent KPI glossary with 6 contradiction groups in uc1_kpi_glossary.csv (K01/K02, K03, K05/K06, K07/K08, K01/K09, K04/K02) plus 2 cross-file basis conflicts (plan KPI basis, plan FX basis). Each is listed with both sources and a recommended resolution; none is silently picked.",
+      "details": {
+        "glossary": [
+          {
+            "kpi_id": "K01",
+            "term": "Sales (units) – invoiced",
+            "definition": "Number of vehicles invoiced to dealers or end customers in the period, net of credit notes.",
+            "source": "uc1_kpi_glossary.csv#K01",
+            "status": "recommended default for 'sales'/'invoiced'",
+            "conflict_with": "K02"
+          },
+          {
+            "kpi_id": "K02",
+            "term": "Order intake (units), net of cancellations",
+            "definition": "Number of vehicles ordered by customers in the period; cancelled orders (cancellation_date set) removed.",
+            "source": "uc1_kpi_glossary.csv#K02",
+            "status": "kept as separate KPI, must be labelled 'order intake'",
+            "conflict_with": "K01, K04"
+          },
+          {
+            "kpi_id": "K03",
+            "term": "Retail (registrations)",
+            "definition": "Registrations of new vehicles to end customers; dealer demo vehicles included, EXCEPT Market C where dealer demo vehicles are excluded.",
+            "source": "uc1_kpi_glossary.csv#K03",
+            "status": "market-dependent; filter must be stated in every retail answer",
+            "conflict_with": "internal remark of K03"
+          },
+          {
+            "kpi_id": "K04",
+            "term": "Order intake (gross)",
+            "definition": "All orders received in the period by order date; cancellations NOT deducted (definition is silent).",
+            "source": "uc1_kpi_glossary.csv#K04",
+            "status": "superseded by K02 for net order intake; gross variant only if explicitly requested",
+            "conflict_with": "K02"
+          },
+          {
+            "kpi_id": "K05",
+            "term": "Revenue (EUR, monthly average rate)",
+            "definition": "Net invoiced amount after discounts, converted to EUR at monthly average rate.",
+            "source": "uc1_kpi_glossary.csv#K05",
+            "status": "recommended default for actuals",
+            "conflict_with": "K06"
+          },
+          {
+            "kpi_id": "K06",
+            "term": "Revenue (EUR, budget rate)",
+            "definition": "Net invoiced amount converted at budget rate to allow plan comparison.",
+            "source": "uc1_kpi_glossary.csv#K06",
+            "status": "only for plan-vs-actual comparison, must be labelled",
+            "conflict_with": "K05"
+          },
+          {
+            "kpi_id": "K07",
+            "term": "Market (point-in-time)",
+            "definition": "Market of the dealer at the time of the transaction (valid_from/valid_to match).",
+            "source": "uc1_kpi_glossary.csv#K07",
+            "status": "recommended default",
+            "conflict_with": "K08"
+          },
+          {
+            "kpi_id": "K08",
+            "term": "Market (current master data)",
+            "definition": "Market of the dealer as per current master data.",
+            "source": "uc1_kpi_glossary.csv#K08",
+            "status": "only for current-portfolio views, must be labelled",
+            "conflict_with": "K07"
+          },
+          {
+            "kpi_id": "K09",
+            "term": "Fiscal year",
+            "definition": "Fiscal year starts 1 April.",
+            "source": "uc1_kpi_glossary.csv#K09",
+            "status": "rejected as outdated; calendar year applies",
+            "conflict_with": "K01"
+          },
+          {
+            "kpi_id": "K10",
+            "term": "Fleet",
+            "definition": "Customers with orders of 2 or more vehicles; order data uses customer_type field instead.",
+            "source": "uc1_kpi_glossary.csv#K10",
+            "status": "unresolved – two criteria (qty>=2 vs customer_type='fleet')",
+            "conflict_with": "internal remark of K10"
+          },
+          {
+            "kpi_id": "K11",
+            "term": "Internal vehicles",
+            "definition": "Company vehicles are not counted as sales.",
+            "source": "uc1_kpi_glossary.csv#K11",
+            "status": "no conflict"
+          },
+          {
+            "kpi_id": "K12",
+            "term": "Delivery",
+            "definition": "Vehicle handed over to customer; pre-invoiced fleet vehicles count at invoice date.",
+            "source": "uc1_kpi_glossary.csv#K12",
+            "status": "no conflict"
+          }
+        ],
+        "contradictions": [
+          {
+            "id": "C1",
+            "topic": "Sales (units) definition",
+            "sources": [
+              "uc1_kpi_glossary.csv#K01",
+              "uc1_kpi_glossary.csv#K02"
+            ],
+            "impact": "Same term, different measurement point (invoice vs order date) and population (invoiced vs ordered net of cancellations); counts differ.",
+            "recommended_resolution": "Split into two named KPIs: 'Sales (units) – invoiced' (K01, default for 'sold'/'invoiced') and 'Order intake (units) net of cancellations' (K02). Never report a bare 'Sales (units)'."
+          },
+          {
+            "id": "C2",
+            "topic": "Retail demo-vehicle treatment",
+            "sources": [
+              "uc1_kpi_glossary.csv#K03"
+            ],
+            "impact": "K03 includes dealer demo vehicles, its own remark excludes them for Market C; Market C retail is lower than under a uniform rule.",
+            "recommended_resolution": "Apply K03 literally (demo included, Market C excluded) and state the filter in every retail answer; confirm with business owner."
+          },
+          {
+            "id": "C3",
+            "topic": "Revenue FX basis",
+            "sources": [
+              "uc1_kpi_glossary.csv#K05",
+              "uc1_kpi_glossary.csv#K06"
+            ],
+            "impact": "Same term 'Revenue' converted at monthly average (K05) vs budget rate (K06); EUR amounts differ.",
+            "recommended_resolution": "K05 (monthly average) is the default for actuals; K06 (budget rate) only for plan comparison, always labelled."
+          },
+          {
+            "id": "C4",
+            "topic": "Market attribution",
+            "sources": [
+              "uc1_kpi_glossary.csv#K07",
+              "uc1_kpi_glossary.csv#K08"
+            ],
+            "impact": "Dealers that moved market (e.g. B07 B→C from 2026-07-01, uc1_dealers.csv#B07) are attributed differently; Market B/C totals shift.",
+            "recommended_resolution": "K07 (point-in-time market via valid_from/valid_to) is the default; K08 only for current-portfolio views, labelled."
+          },
+          {
+            "id": "C5",
+            "topic": "Fiscal year start",
+            "sources": [
+              "uc1_kpi_glossary.csv#K01",
+              "uc1_kpi_glossary.csv#K09"
+            ],
+            "impact": "K01 says fiscal year = calendar year; K09 says fiscal year starts 1 April. YTD figures differ by 9 months vs 12 months.",
+            "recommended_resolution": "Use calendar year (K01); K09 is from an outdated 2024 template and is rejected."
+          },
+          {
+            "id": "C6",
+            "topic": "Order intake and cancellations",
+            "sources": [
+              "uc1_kpi_glossary.csv#K04",
+              "uc1_kpi_glossary.csv#K02"
+            ],
+            "impact": "K04 does not say whether cancellations are deducted; K02 deducts them. Gross vs net order intake differ.",
+            "recommended_resolution": "K02 (net of cancellations, via cancellation_date) is the standard; K04 only as gross variant, labelled."
+          },
+          {
+            "id": "C7",
+            "topic": "Plan vs actual KPI basis",
+            "sources": [
+              "uc1_plan.csv#row_1",
+              "uc1_kpi_glossary.csv#K01",
+              "uc1_kpi_glossary.csv#K02"
+            ],
+            "impact": "Plan rows are on 'order intake' basis; K01 actuals are invoiced. Plan-vs-actual mixes two bases.",
+            "recommended_resolution": "Compare plan only against actuals on the same basis (order intake, K02); state the basis in every plan-vs-actual answer."
+          },
+          {
+            "id": "C8",
+            "topic": "Plan vs actual FX basis",
+            "sources": [
+              "uc1_plan.csv#row_1",
+              "uc1_fx_rates.csv#row_1"
+            ],
+            "impact": "Plan uses 'budget rate' (2026-ALL rows, uc1_fx_rates.csv#2026-ALL); actuals only have monthly average rates. EUR plan and actual figures are not directly comparable.",
+            "recommended_resolution": "State both FX bases; convert actuals at monthly average (K05) and plan at budget rate (K06), or restate one side explicitly. Do not mix silently."
+          }
+        ],
+        "unresolved": [
+          {
+            "topic": "Fleet definition",
+            "sources": [
+              "uc1_kpi_glossary.csv#K10"
+            ],
+            "issue": "K10 defines fleet by order size (>=2 vehicles) but its remark says order data uses customer_type instead; no resolution possible from data.",
+            "recommended_resolution": "Escalate to business owner; until then report both criteria and label which is used."
+          },
+          {
+            "topic": "2026-ALL FX rows",
+            "sources": [
+              "uc1_fx_rates.csv#2026-ALL"
+            ],
+            "issue": "Annual budget-rate rows; unclear how to apply to monthly conversions.",
+            "recommended_resolution": "Use only for plan figures (fx_basis='budget rate'); do not apply to actuals without confirmation."
+          }
+        ]
+      },
+      "status": "uncertain",
+      "confidence": 0.75,
+      "method": "Read all 12 rows of uc1_kpi_glossary.csv and grouped rows sharing the same term or contradicting each other (K01/K02, K03 internal remark, K05/K06, K07/K08, K01/K09, K04/K02, K10 internal remark). Added cross-file basis conflicts from uc1_plan.csv (kpi_basis='order intake', fx_basis='budget rate') and uc1_fx_rates.csv (monthly average vs 2026-ALL budget rate). Each contradiction is listed with both sources and a recommended resolution; no definition was silently chosen.",
+      "sources": [
+        "uc1_kpi_glossary.csv#K01",
+        "uc1_kpi_glossary.csv#K02",
+        "uc1_kpi_glossary.csv#K03",
+        "uc1_kpi_glossary.csv#K04",
+        "uc1_kpi_glossary.csv#K05",
+        "uc1_kpi_glossary.csv#K06",
+        "uc1_kpi_glossary.csv#K07",
+        "uc1_kpi_glossary.csv#K08",
+        "uc1_kpi_glossary.csv#K09",
+        "uc1_kpi_glossary.csv#K10",
+        "uc1_kpi_glossary.csv#K11",
+        "uc1_kpi_glossary.csv#K12",
+        "uc1_plan.csv#row_1",
+        "uc1_fx_rates.csv#row_1",
+        "uc1_fx_rates.csv#2026-ALL",
+        "uc1_dealers.csv#B07"
+      ],
+      "pro": [
+        "All 12 glossary rows are covered and every same-term pair is named explicitly (uc1_kpi_glossary.csv#K01 vs #K02, #K05 vs #K06, #K07 vs #K08, #K01 vs #K09, #K04 vs #K02).",
+        "K03's internal contradiction (demo included vs Market C excluded) is stated, not resolved silently (uc1_kpi_glossary.csv#K03).",
+        "Cross-file basis conflicts are grounded in actual field values: plan rows carry kpi_basis='order intake' and fx_basis='budget rate' (uc1_plan.csv#row_1); FX table has monthly average plus 2026-ALL budget rate (uc1_fx_rates.csv#2026-ALL).",
+        "Market-attribution conflict is demonstrable: dealer B07 has two validity rows with different markets (uc1_dealers.csv#B07).",
+        "All 12 glossary rows are covered and every same-term pair is named explicitly: K01 vs K02 (uc1_kpi_glossary.csv#K01, #K02), K05 vs K06 (#K05, #K06), K07 vs K08 (#K07, #K08), K01 vs K09 (#K01, #K09), K04 vs K02 (#K04, #K02).",
+        "K03's internal contradiction (demo included vs Market C excluded) is stated, not silently resolved (uc1_kpi_glossary.csv#K03).",
+        "Cross-file basis conflicts are grounded in field values: plan rows carry kpi_basis='order intake' and fx_basis='budget rate' (uc1_plan.csv#row_1); FX table has monthly average plus 2026-ALL budget rate (uc1_fx_rates.csv#2026-ALL)."
+      ],
+      "contra": [
+        "Recommended resolutions are analyst proposals, not approved business decisions; the business owner may choose differently (no approved knowledge given).",
+        "K10 (fleet) and the 2026-ALL FX rows cannot be resolved from the data and remain open (uc1_kpi_glossary.csv#K10, uc1_fx_rates.csv#2026-ALL).",
+        "The glossary does not quantify the numeric impact of each choice on KPI values; that requires running the KPIs under both definitions.",
+        "The answer claims '6 contradiction groups in uc1_kpi_glossary.csv' but its own contradictions list C1–C6 plus C7/C8 cross-file; the count is internally inconsistent with the stated '6 + 2' framing (uc1_kpi_glossary.csv#K01..#K12).",
+        "C5 resolution 'K09 is from an outdated 2024 template and is rejected' is a silent pick: the glossary remark only says 'template may be outdated' (uc1_kpi_glossary.csv#K09), not that it is rejected. The answer should present both fiscal-year options and their impact, not declare K09 obsolete.",
+        "C8 cites 'uc1_fx_rates.csv#2026-ALL' as the budget rate source, but the FX table's rate_type is 'budget rate (plan only)' (uc1_fx_rates.csv#2026-ALL); the answer's phrasing 'plan uses budget rate (2026-ALL rows)' conflates the plan's fx_basis field with the FX table rows without stating that the plan file itself does not contain rates.",
+        "The answer's glossary entry K04 says 'cancellations NOT deducted (definition is silent)' — this is an interpretation, not stated in the source; the source remark only says 'Does not say whether cancellations are deducted' (uc1_kpi_glossary.csv#K04). The answer should mark this as unknown, not as 'not deducted'.",
+        "The answer's K10 status 'unresolved – two criteria' is correct, but the glossary entry K10 definition says 'Customers with orders of 2 or more vehicles; order data uses customer_type field instead' — the second clause is a remark, not part of the definition (uc1_kpi_glossary.csv#K10).",
+        "The answer does not list the K11/K12 rows as potential conflicts, but K12 'Delivery' (pre-invoiced fleet vehicles count at invoice date) interacts with K01 invoiced basis and K02 order-intake basis; the answer treats K12 as 'no conflict' without checking whether it contradicts K01's invoicing timing (uc1_kpi_glossary.csv#K12, #K01).",
+        "The answer's 'unresolved' section lists 2026-ALL FX rows but the contradictions section C8 already uses them as the plan FX basis; this is inconsistent — either they are unresolved or they are the plan basis.",
+        "The answer does not quantify the impact of each definition choice on KPI values, which the acceptance criterion 'not silently picked' implies should at least be shown as a directional impact (e.g. K01 vs K02 counts differ because invoice_date vs order_date).",
+        "Guardrail: cited record ID(s) not found in table: uc1_plan.csv#row_1, uc1_fx_rates.csv#row_1"
+      ],
+      "open_points": [
+        "Confirm with business owner: K01 vs K02 as default 'sales' definition.",
+        "Confirm with business owner: Market C demo-vehicle exclusion in retail (K03).",
+        "Confirm whether K09 (fiscal year from 1 April) is truly obsolete.",
+        "Resolve K10 fleet definition (order size vs customer_type).",
+        "Clarify how 2026-ALL budget-rate FX rows should be applied.",
+        "Decide whether K04 gross order intake is still needed alongside K02.",
+        "Clarify whether K09 (fiscal year from 1 April) is truly obsolete or still valid for some reports; the answer silently rejects it.",
+        "Clarify whether K04 order intake is gross or net; the source is silent, so the answer should say 'unknown' rather than 'not deducted'.",
+        "Clarify how 2026-ALL budget-rate FX rows should be applied; the answer both uses them as plan basis and lists them as unresolved.",
+        "Check whether K12 delivery timing conflicts with K01 invoiced basis for pre-invoiced fleet vehicles.",
+        "Quantify the directional impact of K01 vs K02 and K05 vs K06 on KPI values."
+      ],
+      "critic": {
+        "status": "uncertain",
+        "pro": [
+          "All 12 glossary rows are covered and every same-term pair is named explicitly: K01 vs K02 (uc1_kpi_glossary.csv#K01, #K02), K05 vs K06 (#K05, #K06), K07 vs K08 (#K07, #K08), K01 vs K09 (#K01, #K09), K04 vs K02 (#K04, #K02).",
+          "K03's internal contradiction (demo included vs Market C excluded) is stated, not silently resolved (uc1_kpi_glossary.csv#K03).",
+          "Cross-file basis conflicts are grounded in field values: plan rows carry kpi_basis='order intake' and fx_basis='budget rate' (uc1_plan.csv#row_1); FX table has monthly average plus 2026-ALL budget rate (uc1_fx_rates.csv#2026-ALL).",
+          "Market-attribution conflict is demonstrable: dealer B07 has two validity rows with different markets (uc1_dealers.csv#B07)."
+        ],
+        "contra": [
+          "The answer claims '6 contradiction groups in uc1_kpi_glossary.csv' but its own contradictions list C1–C6 plus C7/C8 cross-file; the count is internally inconsistent with the stated '6 + 2' framing (uc1_kpi_glossary.csv#K01..#K12).",
+          "C5 resolution 'K09 is from an outdated 2024 template and is rejected' is a silent pick: the glossary remark only says 'template may be outdated' (uc1_kpi_glossary.csv#K09), not that it is rejected. The answer should present both fiscal-year options and their impact, not declare K09 obsolete.",
+          "C8 cites 'uc1_fx_rates.csv#2026-ALL' as the budget rate source, but the FX table's rate_type is 'budget rate (plan only)' (uc1_fx_rates.csv#2026-ALL); the answer's phrasing 'plan uses budget rate (2026-ALL rows)' conflates the plan's fx_basis field with the FX table rows without stating that the plan file itself does not contain rates.",
+          "The answer's glossary entry K04 says 'cancellations NOT deducted (definition is silent)' — this is an interpretation, not stated in the source; the source remark only says 'Does not say whether cancellations are deducted' (uc1_kpi_glossary.csv#K04). The answer should mark this as unknown, not as 'not deducted'.",
+          "The answer's K10 status 'unresolved – two criteria' is correct, but the glossary entry K10 definition says 'Customers with orders of 2 or more vehicles; order data uses customer_type field instead' — the second clause is a remark, not part of the definition (uc1_kpi_glossary.csv#K10).",
+          "The answer does not list the K11/K12 rows as potential conflicts, but K12 'Delivery' (pre-invoiced fleet vehicles count at invoice date) interacts with K01 invoiced basis and K02 order-intake basis; the answer treats K12 as 'no conflict' without checking whether it contradicts K01's invoicing timing (uc1_kpi_glossary.csv#K12, #K01).",
+          "The answer's 'unresolved' section lists 2026-ALL FX rows but the contradictions section C8 already uses them as the plan FX basis; this is inconsistent — either they are unresolved or they are the plan basis.",
+          "The answer does not quantify the impact of each definition choice on KPI values, which the acceptance criterion 'not silently picked' implies should at least be shown as a directional impact (e.g. K01 vs K02 counts differ because invoice_date vs order_date)."
+        ],
+        "rule_violations": [],
+        "better_answer": null,
+        "open_points": [
+          "Clarify whether K09 (fiscal year from 1 April) is truly obsolete or still valid for some reports; the answer silently rejects it.",
+          "Clarify whether K04 order intake is gross or net; the source is silent, so the answer should say 'unknown' rather than 'not deducted'.",
+          "Clarify how 2026-ALL budget-rate FX rows should be applied; the answer both uses them as plan basis and lists them as unresolved.",
+          "Check whether K12 delivery timing conflicts with K01 invoiced basis for pre-invoiced fleet vehicles.",
+          "Quantify the directional impact of K01 vs K02 and K05 vs K06 on KPI values."
+        ],
+        "model": "deepseek-chat"
+      }
+    }
+  ],
+  "open_questions": [
+    {
+      "question": "Which KPI definition should be the standard for 'Sales (units)': invoiced units (K01) or order intake net of cancellations (K02)?",
+      "recommendation": "Report both side by side with their definitions and sources; recommend K01 (invoiced) as the default for 'sales' and K02 explicitly labelled 'order intake', since the questions distinguish 'sold', 'order intake' and 'invoiced'."
+    },
+    {
+      "question": "Should dealer demo vehicles be included in retail for all markets, or excluded for Market C as the K03 remark states?",
+      "recommendation": "Follow K03 literally (included generally, excluded for Market C) and state this filter explicitly in every retail answer; confirm with the business owner."
+    },
+    {
+      "question": "How should plan-vs-actual comparisons handle the differing KPI basis (order intake) and FX basis (budget rate)?",
+      "recommendation": "Compare plan only against actuals on the same basis (order intake) and state that EUR plan figures use budget rates while actuals use monthly average rates; do not mix bases silently."
+    },
+    {
+      "question": "How should the '2026-ALL' FX rows be interpreted and applied?",
+      "recommendation": "Treat as unknown until clarified; do not apply them to monthly conversions without confirmation."
+    },
+    {
+      "question": "How should duplicate order rows/order_ids and duplicate (delivery_date, order_id) invoice rows be treated?",
+      "recommendation": "Deduplicate exact duplicate order rows before counting; for repeated delivery pairs, verify with the business whether they are split deliveries before deduplicating."
+    },
+    {
+      "question": "Which dealer master version applies when a dealer_id has multiple validity rows?",
+      "recommendation": "Resolve by matching the transaction date to valid_from/valid_to; report any transactions that fall outside all validity windows."
+    },
+    {
+      "question": "How should invoices with orphan order_ids and orders with missing market be handled in KPI answers?",
+      "recommendation": "Use left joins, report orphan and missing-market counts alongside each KPI, and never silently drop them."
+    },
+    {
+      "question": "Should future-dated orders/invoices (e.g. 2026-09-17) be included in period KPIs?",
+      "recommendation": "Include only if the requested period covers them, and flag future-dated records explicitly in the answer."
+    }
+  ],
+  "conflicts": [
+    {
+      "topic": "Sales (units) definition",
+      "sources": [
+        "uc1_kpi_glossary.csv#K01",
+        "uc1_kpi_glossary.csv#K02"
+      ],
+      "description": "K01 defines Sales (units) as invoiced vehicles net of credit notes (invoice/delivery basis); K02 defines the same term as ordered vehicles with cancellations removed (order-intake basis). Same term, two different measurement points and populations."
+    },
+    {
+      "topic": "Retail definition across markets",
+      "sources": [
+        "uc1_kpi_glossary.csv#K03"
+      ],
+      "description": "K03 includes dealer demo vehicles in retail, but its own remark states Market C excludes dealer demo vehicles. The definition is therefore market-dependent and not uniform."
+    },
+    {
+      "topic": "KPI basis between plan and actuals",
+      "sources": [
+        "uc1_plan.csv#row_1",
+        "uc1_kpi_glossary.csv#K01",
+        "uc1_kpi_glossary.csv#K02"
+      ],
+      "description": "Plan rows are stated on 'order intake' basis, while K01 measures invoiced units. Plan-vs-actual comparisons mix two different KPI bases unless aligned."
+    },
+    {
+      "topic": "FX basis between plan and actuals",
+      "sources": [
+        "uc1_plan.csv#row_1",
+        "uc1_fx_rates.csv#row_1"
+      ],
+      "description": "Plan uses 'budget rate' FX basis, while actuals can only be converted with the monthly average rates in the FX table. EUR figures from plan and actuals are therefore not directly comparable."
+    }
+  ]
+}

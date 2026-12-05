@@ -7,6 +7,7 @@ import {
   renderPendingAttachments,
   renderPerks,
   renderSessions,
+  renderWorkspaceList,
 } from './renderers.js';
 import {
   addLLMMessageToActiveSession,
@@ -21,12 +22,16 @@ import {
   removePendingAttachment,
   selectPerk,
   selectSession,
+  selectWorkspace,
+  setActiveWorkspace,
   setFolderError,
   setLeftSidebarOpen,
   setOpenedFolder,
   setPerks,
   setRightSidebarOpen,
+  setSessionWorkspace,
   setWorkspaceFiles,
+  setWorkspaces,
   state,
   subscribe,
 } from './state.js';
@@ -34,11 +39,12 @@ import {
   deleteWorkspace,
   deleteWorkspaceFile,
   getWorkspace,
+  listWorkspaces,
   serializeFilesForApi,
   uploadWorkspaceFiles,
   upsertWorkspace,
 } from './workspaces.js';
-import { initResultsView } from './results-controller.js';
+import { initResultsView } from './results-controller.js?v=critic-1';
 
 // DOM references
 const dom = {
@@ -58,16 +64,19 @@ const dom = {
   resultsViewEl: document.getElementById('results-view'),
   btnOpenFolder: document.getElementById('btn-open-folder'),
   hiddenFolderInput: document.getElementById('hidden-folder-input'),
+  workspaceList: document.getElementById('workspace-list'),
   folderContent: document.getElementById('folder-content'),
   currentSessionTitle: document.getElementById('current-session-title'),
   chatScrollContainer: document.getElementById('chat-scroll-container'),
   chatEmptyState: document.getElementById('chat-empty-state'),
   chatList: document.getElementById('chat-list'),
+  pendingIndicator: document.getElementById('harness-pending'),
   fileTypeMenu: document.getElementById('file-type-menu'),
   hiddenFileInput: document.getElementById('hidden-file-input'),
   pendingAttachments: document.getElementById('pending-attachments'),
   chatForm: document.getElementById('chat-form'),
   chatInput: document.getElementById('chat-input'),
+  btnSend: document.getElementById('btn-send'),
   perkList: document.getElementById('perk-list'),
   activePerkIndicator: document.getElementById('active-perk-indicator'),
   composerPresetInfo: document.getElementById('composer-preset-info'),
@@ -79,11 +88,26 @@ const dom = {
   perkName: document.getElementById('perk-name'),
   perkUrl: document.getElementById('perk-url'),
   perkUrlDropdown: document.getElementById('perk-url-dropdown'),
+  perkModel: document.getElementById('perk-model'),
+  perkCriticModel: document.getElementById('perk-critic-model'),
+  perkCriticUrl: document.getElementById('perk-critic-url'),
+  perkCriticApiKey: document.getElementById('perk-critic-apikey'),
+  perkCriticMode: document.getElementById('perk-critic-mode'),
+  perkModelOptions: document.getElementById('perk-model-options'),
+  perkModelHint: document.getElementById('perk-model-hint'),
+  btnLoadModels: document.getElementById('btn-load-models'),
   perkApiKey: document.getElementById('perk-apikey'),
   btnToggleApiKey: document.getElementById('btn-toggle-apikey'),
   perkModeLocal: document.getElementById('perk-mode-local'),
   perkModeExternal: document.getElementById('perk-mode-external'),
   btnDeletePerk: document.getElementById('btn-delete-perk'),
+  settingsForm: document.getElementById('settings-form'),
+  searchProvider: document.getElementById('search-provider'),
+  searchBraveKey: document.getElementById('search-brave-key'),
+  searchTavilyKey: document.getElementById('search-tavily-key'),
+  searchSearxngUrl: document.getElementById('search-searxng-url'),
+  searchStatus: document.getElementById('search-status'),
+  settingsStatus: document.getElementById('settings-status'),
 };
 
 const perkModal = new bootstrap.Modal(dom.perkModalEl);
@@ -114,17 +138,76 @@ function autoResizeTextarea() {
   dom.chatInput.style.height = `${Math.min(dom.chatInput.scrollHeight, 180)}px`;
 }
 
+async function refreshWorkspaces(selectId = null) {
+  try {
+    const list = await listWorkspaces();
+    setWorkspaces(list);
+    let target = selectId
+      || state.activeWorkspaceId
+      || (getActiveSession() && getActiveSession().workspaceId)
+      || (list[0] && list[0].id)
+      || null;
+    if (target && !list.some((w) => w.id === target)) {
+      target = list[0] ? list[0].id : null;
+    }
+    if (target) {
+      selectWorkspace(target);
+    } else {
+      setActiveWorkspace(null);
+      setWorkspaceFiles([]);
+    }
+    await syncActiveWorkspace();
+  } catch {
+    setWorkspaces([]);
+    setActiveWorkspace(null);
+    setWorkspaceFiles([]);
+  }
+}
+
 async function syncActiveWorkspace() {
-  const session = getActiveSession();
-  if (!session || session.id === 'session-welcome') {
+  const wsId = state.activeWorkspaceId;
+  if (!wsId) {
+    setActiveWorkspace(null);
     setWorkspaceFiles([]);
     return;
   }
   try {
-    const ws = await getWorkspace(session.id);
-    setWorkspaceFiles(ws?.files || []);
+    const ws = await getWorkspace(wsId);
+    if (!ws) {
+      setActiveWorkspace(null);
+      setWorkspaceFiles([]);
+      return;
+    }
+    setActiveWorkspace(ws);
+    setWorkspaceFiles(ws.files || []);
+    const session = getActiveSession();
+    if (session) setSessionWorkspace(session.id, ws.id);
+    if (ws.kind === 'linked' && ws.local_path) {
+      setOpenedFolder({
+        name: ws.name || ws.local_path,
+        path: ws.local_path,
+        tree: buildTreeFromEntries(ws.files || []),
+      });
+    }
   } catch {
+    setActiveWorkspace(null);
     setWorkspaceFiles([]);
+  }
+}
+
+async function handleDeleteWorkspace(ws) {
+  if (!ws || !ws.id) return;
+  if (!window.confirm(`Workspace „${ws.name || ws.id}“ entfernen? Der lokale Ordner bleibt erhalten.`)) {
+    return;
+  }
+  try {
+    await deleteWorkspace(ws.id);
+    if (state.activeWorkspaceId === ws.id) {
+      selectWorkspace(null);
+    }
+    await refreshWorkspaces();
+  } catch (err) {
+    setFolderError(`Workspace konnte nicht entfernt werden: ${err.message}`);
   }
 }
 
@@ -137,18 +220,24 @@ function renderAll() {
     },
     onDelete: (id) => {
       deleteSession(id);
-      deleteWorkspace(id).catch(() => {});
       syncActiveWorkspace();
     },
+  });
+
+  renderWorkspaceList(dom.workspaceList, state, {
+    onSelect: (id) => {
+      selectWorkspace(id);
+      syncActiveWorkspace();
+    },
+    onDelete: (ws) => handleDeleteWorkspace(ws),
   });
 
   renderFolderView(dom.folderContent, state, {
     onClear: () => clearOpenedFolder(),
     onDeleteFile: async (fileName) => {
-      const session = getActiveSession();
-      if (!session) return;
+      if (!state.activeWorkspaceId) return;
       try {
-        await deleteWorkspaceFile(session.id, fileName);
+        await deleteWorkspaceFile(state.activeWorkspaceId, fileName);
         await syncActiveWorkspace();
       } catch {
         setFolderError(`Datei „${fileName}“ konnte nicht gelöscht werden.`);
@@ -207,12 +296,19 @@ function openPerkModal(perk = null) {
   dom.perkForm.reset();
   dom.perkApiKey.type = 'password';
   dom.btnToggleApiKey.innerHTML = '<i class="bi bi-eye"></i>';
+  dom.perkModelOptions.innerHTML = '';
+  dom.perkModelHint.textContent = '';
 
   if (perk) {
     dom.perkModalLabel.textContent = 'Preset bearbeiten';
     dom.perkId.value = perk.id;
     dom.perkName.value = perk.name || '';
     dom.perkUrl.value = perk.url || '';
+    dom.perkModel.value = perk.model || '';
+    dom.perkCriticModel.value = perk.criticModel || '';
+    dom.perkCriticUrl.value = perk.criticUrl || '';
+    dom.perkCriticApiKey.value = perk.criticApiKey || '';
+    dom.perkCriticMode.value = perk.criticMode || 'inherit';
     dom.perkApiKey.value = perk.apiKey || '';
     dom.perkModeLocal.checked = perk.mode !== 'external';
     dom.perkModeExternal.checked = perk.mode === 'external';
@@ -220,6 +316,7 @@ function openPerkModal(perk = null) {
   } else {
     dom.perkModalLabel.textContent = 'Preset hinzufügen';
     dom.perkId.value = '';
+    dom.perkCriticMode.value = 'inherit';
     dom.perkModeLocal.checked = true;
     dom.btnDeletePerk.classList.add('d-none');
   }
@@ -231,9 +328,11 @@ function openPerkModal(perk = null) {
 async function sendHarnessReply(userText, attachments) {
   const activePerk = getActivePerk();
   const session = getActiveSession();
-  const workdir = (activePerk && activePerk.workdir)
-    || (state.openedFolder && state.openedFolder.name)
+  const workdir = (state.activeWorkspace && (state.activeWorkspace.local_path || state.activeWorkspace.name))
+    || (state.openedFolder && (state.openedFolder.path || state.openedFolder.name))
+    || (activePerk && activePerk.workdir)
     || '';
+  showPendingIndicator();
 
   const rawFiles = (attachments || []).map((a) => a.rawFile).filter(Boolean);
   let serializedFiles = [];
@@ -247,12 +346,21 @@ async function sendHarnessReply(userText, attachments) {
 
   const payload = {
     message: userText || '(nur Anhänge)',
-    workspace_id: session ? session.id : '',
+    workspace_id: state.activeWorkspaceId || '',
     session_id: session ? session.id : '',
     preset_id: activePerk ? activePerk.id : '',
     workdir,
+    local_path: (state.activeWorkspace && state.activeWorkspace.local_path)
+      || (state.openedFolder && state.openedFolder.path)
+      || '',
     endpoint: activePerk && activePerk.url ? activePerk.url : '',
     api_key: activePerk && activePerk.apiKey ? activePerk.apiKey : '',
+    model: activePerk && activePerk.model ? activePerk.model : '',
+    critic_model: activePerk && activePerk.criticModel ? activePerk.criticModel : '',
+    critic_url: activePerk && activePerk.criticUrl ? activePerk.criticUrl : '',
+    critic_api_key: activePerk && activePerk.criticApiKey ? activePerk.criticApiKey : '',
+    critic_mode: activePerk && activePerk.criticMode ? activePerk.criticMode : 'inherit',
+    mode: activePerk && activePerk.mode ? activePerk.mode : '',
   };
   if (serializedFiles.length > 0) {
     payload.files = serializedFiles;
@@ -299,6 +407,8 @@ async function sendHarnessReply(userText, attachments) {
         timestamp: formatNow(),
       },
     );
+  } finally {
+    hidePendingIndicator();
   }
 }
 
@@ -339,6 +449,11 @@ async function handleSavePerk(event) {
     id: dom.perkId.value || undefined,
     name: dom.perkName.value,
     url: dom.perkUrl.value,
+    model: dom.perkModel.value,
+    criticModel: dom.perkCriticModel.value,
+    criticUrl: dom.perkCriticUrl.value,
+    criticApiKey: dom.perkCriticApiKey.value,
+    criticMode: dom.perkCriticMode.value,
     apiKey: dom.perkApiKey.value,
     mode,
   });
@@ -445,28 +560,125 @@ async function collectFilesFromDirectoryHandle(dirHandle, prefix = '', depth = 0
 }
 
 async function uploadFilesToActiveWorkspace(fileEntries) {
-  const session = getActiveSession();
-  if (!session || !fileEntries || fileEntries.length === 0) return;
+  if (!fileEntries || fileEntries.length === 0) return;
 
+  const session = getActiveSession();
   const activePerk = getActivePerk();
   try {
-    await upsertWorkspace({
-      id: session.id,
-      name: session.title || 'Neue Sitzung',
-      preset_id: activePerk ? activePerk.id : undefined,
-    });
+    let wsId = state.activeWorkspace && state.activeWorkspace.kind === 'managed'
+      ? state.activeWorkspace.id
+      : null;
+    if (!wsId) {
+      const created = await upsertWorkspace({
+        name: (session && session.title) || 'Uploads',
+        preset_id: activePerk ? activePerk.id : undefined,
+      });
+      wsId = created.id;
+    }
     const rawFiles = fileEntries.map((item) => item.file || item);
     const serialized = await serializeFilesForApi(rawFiles);
     if (serialized.length > 0) {
-      await uploadWorkspaceFiles(session.id, serialized);
-      await syncActiveWorkspace();
+      await uploadWorkspaceFiles(wsId, serialized);
+      await refreshWorkspaces(wsId);
     }
   } catch {
     // Backend workspace API might not be active yet; local tree still renders
   }
 }
 
+async function loadAvailableModels() {
+  const url = (dom.perkUrl.value || '').trim();
+  const presetId = dom.perkId.value || '';
+
+  dom.btnLoadModels.disabled = true;
+  dom.perkModelHint.textContent = 'Lade Modelle …';
+  try {
+    const resp = await fetch('/api/models', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url,
+        preset_id: presetId,
+        api_key: dom.perkApiKey.value || '',
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.error) {
+      throw new Error(data.error || `HTTP ${resp.status}`);
+    }
+    dom.perkModelOptions.innerHTML = '';
+    for (const m of (data.models || []).slice(0, 200)) {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.label = m.name || m.id;
+      dom.perkModelOptions.appendChild(opt);
+    }
+    dom.perkModelHint.textContent = `${data.count} Modelle geladen – tippen oder aus der Liste wählen.`;
+  } catch (err) {
+    dom.perkModelHint.textContent = `Modelle konnten nicht geladen werden: ${err.message}`;
+  } finally {
+    dom.btnLoadModels.disabled = false;
+  }
+}
+
+function buildTreeFromEntries(entries) {
+  const root = [];
+  const ensureDir = (parts) => {
+    let level = root;
+    let node = null;
+    for (const part of parts) {
+      node = level.find((n) => n.kind === 'directory' && n.name === part);
+      if (!node) {
+        node = { name: part, kind: 'directory', children: [] };
+        level.push(node);
+      }
+      level = node.children;
+    }
+    return level;
+  };
+
+  for (const entry of entries || []) {
+    const rel = String(entry.rel_path || entry.name || '').replace(/\\/g, '/');
+    const parts = rel.split('/').filter(Boolean);
+    if (parts.length === 0) continue;
+    if (entry.kind === 'directory') {
+      ensureDir(parts);
+    } else {
+      const parent = ensureDir(parts.slice(0, -1));
+      const name = parts[parts.length - 1];
+      if (!parent.some((n) => n.kind === 'file' && n.name === name)) {
+        parent.push({ name, kind: 'file' });
+      }
+    }
+  }
+  return sortNodes(root);
+}
+
 async function handleOpenFolder() {
+  // Preferred: native OS folder dialog via the local backend (creates a NEW linked workspace).
+  try {
+    const resp = await fetch('/api/pick-folder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.error) {
+      throw new Error(data.error || `HTTP ${resp.status}`);
+    }
+    if (data.cancelled || !data.path) {
+      return;
+    }
+    const ws = data.workspace;
+    if (!ws) {
+      throw new Error('Backend did not return a workspace.');
+    }
+    await refreshWorkspaces(ws.id);
+    return;
+  } catch {
+    // Fall back to browser directory picker (e.g. server not reachable).
+  }
+
   if (typeof window.showDirectoryPicker === 'function') {
     try {
       const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
@@ -537,6 +749,76 @@ function exportActiveSessionAsMarkdown() {
   URL.revokeObjectURL(url);
 }
 
+async function loadSettings() {
+  const resp = await fetch('/api/settings');
+  const data = await resp.json();
+  if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+  const s = data.settings || {};
+  dom.searchProvider.value = s.SEARCH_PROVIDER && typeof s.SEARCH_PROVIDER.value === 'string'
+    ? s.SEARCH_PROVIDER.value
+    : '';
+  dom.searchSearxngUrl.value = s.SEARXNG_URL && typeof s.SEARXNG_URL.value === 'string'
+    ? s.SEARXNG_URL.value
+    : '';
+  dom.searchBraveKey.value = '';
+  dom.searchTavilyKey.value = '';
+  dom.searchBraveKey.placeholder = s.BRAVE_API_KEY && s.BRAVE_API_KEY.has_value
+    ? 'gespeichert – leer lassen für unverändert'
+    : 'sk-…';
+  dom.searchTavilyKey.placeholder = s.TAVILY_API_KEY && s.TAVILY_API_KEY.has_value
+    ? 'gespeichert – leer lassen für unverändert'
+    : 'tvly-…';
+  const search = data.search || {};
+  dom.searchStatus.textContent = `Aktiv: ${search.provider || 'automatisch'} (${search.quality || 'unbekannt'})`;
+  dom.settingsStatus.textContent = '';
+}
+
+async function saveSettings(event) {
+  event.preventDefault();
+  const payload = {
+    SEARCH_PROVIDER: dom.searchProvider.value,
+    SEARXNG_URL: dom.searchSearxngUrl.value.trim(),
+  };
+  const brave = dom.searchBraveKey.value.trim();
+  const tavily = dom.searchTavilyKey.value.trim();
+  if (brave) payload.BRAVE_API_KEY = brave;
+  if (tavily) payload.TAVILY_API_KEY = tavily;
+
+  dom.settingsStatus.textContent = 'Speichere …';
+  try {
+    const resp = await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.error) throw new Error(data.error || `HTTP ${resp.status}`);
+    dom.searchBraveKey.value = '';
+    dom.searchTavilyKey.value = '';
+    await loadSettings();
+    dom.settingsStatus.textContent = 'Gespeichert.';
+  } catch (err) {
+    dom.settingsStatus.textContent = `Fehler: ${err.message}`;
+  }
+}
+
+function showPendingIndicator() {
+  if (dom.pendingIndicator) {
+    dom.pendingIndicator.classList.remove('d-none');
+    dom.pendingIndicator.classList.add('d-flex');
+  }
+  if (dom.btnSend) dom.btnSend.disabled = true;
+  dom.chatScrollContainer.scrollTop = dom.chatScrollContainer.scrollHeight;
+}
+
+function hidePendingIndicator() {
+  if (dom.pendingIndicator) {
+    dom.pendingIndicator.classList.add('d-none');
+    dom.pendingIndicator.classList.remove('d-flex');
+  }
+  if (dom.btnSend) dom.btnSend.disabled = false;
+}
+
 function bindEvents() {
   dom.btnExportChat.addEventListener('click', exportActiveSessionAsMarkdown);
 
@@ -544,14 +826,7 @@ function bindEvents() {
   dom.btnViewResults.addEventListener('click', () => switchView('results'));
 
   dom.btnNewSession.addEventListener('click', () => {
-    const session = createSession('Neue Sitzung');
-    const activePerk = getActivePerk();
-    upsertWorkspace({
-      id: session.id,
-      name: session.title,
-      preset_id: activePerk ? activePerk.id : undefined,
-    }).catch(() => {});
-    setWorkspaceFiles([]);
+    createSession('Neue Sitzung');
     dom.leftSidebarWrapper.classList.remove('is-open');
     dom.chatInput.focus();
   });
@@ -604,6 +879,14 @@ function bindEvents() {
   dom.btnAddPerk.addEventListener('click', () => openPerkModal(null));
   dom.perkForm.addEventListener('submit', handleSavePerk);
   dom.btnDeletePerk.addEventListener('click', handleDeletePerk);
+  dom.btnLoadModels.addEventListener('click', loadAvailableModels);
+  dom.settingsForm.addEventListener('submit', saveSettings);
+  dom.perkModalEl.addEventListener('show.bs.modal', () => {});
+  document.getElementById('settingsModal').addEventListener('show.bs.modal', () => {
+    loadSettings().catch((err) => {
+      dom.settingsStatus.textContent = `Einstellungen konnten nicht geladen werden: ${err.message}`;
+    });
+  });
 
   dom.perkModeLocal.addEventListener('change', updateUrlPresetsForMode);
   dom.perkModeExternal.addEventListener('change', updateUrlPresetsForMode);
@@ -646,7 +929,7 @@ async function init() {
     renderAll();
   }
 
-  syncActiveWorkspace();
+  await refreshWorkspaces();
 }
 
 init();

@@ -1,0 +1,16 @@
+use_default_settings: true
+
+general:
+  instance_name: "beeyondminds search"
+
+server:
+  # Local-only instance. Change this if you expose it beyond localhost.
+  secret_key: "beeyondminds-local-dev-secret"
+  limiter: false
+  image_proxy: false
+
+search:
+  safe_search: 1
+  formats:
+    - html
+    - json

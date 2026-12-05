@@ -65,6 +65,7 @@
               directory
               multiple
             />
+            <div id="workspace-list" class="workspace-list d-flex flex-column gap-2 mb-2"></div>
             <div id="folder-content" class="folder-content small"></div>
           </div>
         </div>
@@ -174,6 +175,11 @@
             </div>
 
             <ul id="chat-list" class="chat-list list-unstyled mb-0 d-flex flex-column gap-4"></ul>
+
+          <div id="harness-pending" class="harness-pending d-none align-items-center gap-2 text-secondary small px-2 py-3">
+            <span class="spinner-border spinner-border-sm text-accent" role="status" aria-hidden="true"></span>
+            <span>Harness arbeitet … (Explorieren → Lösen → Prüfen)</span>
+          </div>
           </div>
         </section>
 
@@ -330,39 +336,57 @@
     aria-hidden="true"
   >
     <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content app-modal-content">
+      <form id="settings-form" class="modal-content app-modal-content">
         <div class="modal-header">
           <h5 class="modal-title fw-semibold d-flex align-items-center gap-2" id="settingsModalLabel">
             <i class="bi bi-gear text-accent"></i>
-            <span>Allgemeine Einstellungen</span>
+            <span>Einstellungen</span>
           </h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
         </div>
 
-        <div class="modal-body">
-          <div class="settings-placeholder text-center py-4 px-3 rounded-3">
-            <i class="bi bi-sliders2 fs-3 text-accent d-block mb-2"></i>
-            <p class="fw-medium mb-1">Allgemeine Einstellungen – Platzhalter</p>
-            <p class="small text-muted-token mb-0">
-              Hier können künftig globale Optionen wie Sprache, Standardmodell, Theme oder Export-Einstellungen konfiguriert werden.
-            </p>
+        <div class="modal-body d-flex flex-column gap-3">
+          <div>
+            <label for="search-provider" class="form-label small fw-medium">Websuche</label>
+            <select class="form-select" id="search-provider">
+              <option value="">Automatisch (Brave → Tavily → SearXNG → Wikipedia)</option>
+              <option value="brave">Brave Search</option>
+              <option value="tavily">Tavily</option>
+              <option value="searxng">SearXNG (self-hosted)</option>
+              <option value="wikipedia">Wikipedia (Fallback)</option>
+            </select>
+            <div id="search-status" class="form-text"></div>
           </div>
 
-          <div class="settings-hint mt-3 d-flex align-items-start gap-2">
-            <i class="bi bi-info-circle text-accent flex-shrink-0 mt-1"></i>
-            <span class="small text-muted-token">
-              Hinweis: Lokale Modelle können leistungs- und intelligenzseitig begrenzt sein.
-              Für anspruchsvolle Aufgaben ggf. ein externes Modell wählen.
-            </span>
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label for="search-brave-key" class="form-label small fw-medium">Brave API Key</label>
+              <input type="password" class="form-control" id="search-brave-key" placeholder="leer = unverändert" autocomplete="off" />
+            </div>
+            <div class="col-md-6">
+              <label for="search-tavily-key" class="form-label small fw-medium">Tavily API Key</label>
+              <input type="password" class="form-control" id="search-tavily-key" placeholder="leer = unverändert" autocomplete="off" />
+            </div>
           </div>
+
+          <div>
+            <label for="search-searxng-url" class="form-label small fw-medium">SearXNG URL</label>
+            <input type="url" class="form-control" id="search-searxng-url" placeholder="http://localhost:8889" autocomplete="off" />
+            <div class="form-text">
+              Lokal starten: <code>docker compose -f docker-compose.search.yml up -d</code>
+            </div>
+          </div>
+
+          <div id="settings-status" class="small text-muted-token"></div>
         </div>
 
         <div class="modal-footer">
           <button type="button" class="btn btn-surface btn-sm" data-bs-dismiss="modal">
             Schließen
           </button>
+          <button type="submit" class="btn btn-primary btn-sm">Speichern</button>
         </div>
-      </div>
+      </form>
     </div>
   </div>
 
@@ -433,7 +457,22 @@
                 </li>
                 <li>
                   <button type="button" class="dropdown-item small" data-url="https://api.anthropic.com/v1" data-mode="external">
-                    <strong>Anthropic</strong> – <span class="text-muted-token">api.anthropic.com/v1</span>
+                    <strong>Anthropic Claude</strong> – <span class="text-muted-token">api.anthropic.com/v1</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="dropdown-item small" data-url="https://generativelanguage.googleapis.com/v1beta/openai" data-mode="external">
+                    <strong>Google Gemini</strong> – <span class="text-muted-token">googleapis.com/…/openai</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="dropdown-item small" data-url="https://api.groq.com/openai/v1" data-mode="external">
+                    <strong>Groq</strong> – <span class="text-muted-token">api.groq.com/openai/v1</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="dropdown-item small" data-url="https://api.mistral.ai/v1" data-mode="external">
+                    <strong>Mistral</strong> – <span class="text-muted-token">api.mistral.ai/v1</span>
                   </button>
                 </li>
                 <li><hr class="dropdown-divider" /></li>
@@ -458,12 +497,94 @@
               <option value="https://openrouter.ai/api/v1">OpenRouter</option>
               <option value="https://api.openai.com/v1">OpenAI</option>
               <option value="https://api.deepseek.com/v1">DeepSeek</option>
-              <option value="https://api.anthropic.com/v1">Anthropic</option>
+              <option value="https://api.anthropic.com/v1">Anthropic Claude</option>
+              <option value="https://generativelanguage.googleapis.com/v1beta/openai">Google Gemini</option>
+              <option value="https://api.groq.com/openai/v1">Groq</option>
+              <option value="https://api.mistral.ai/v1">Mistral</option>
               <option value="http://localhost:8080/v1">llama.cpp (lokal)</option>
               <option value="http://localhost:11434/v1">Ollama (lokal)</option>
               <option value="http://localhost:1234/v1">LM Studio (lokal)</option>
             </datalist>
           </div>
+
+          <div>
+            <label for="perk-model" class="form-label small fw-medium">Modell <span class="text-muted-token">(Solve / Explore)</span></label>
+            <div class="input-group">
+              <input
+                type="text"
+                class="form-control"
+                id="perk-model"
+                list="perk-model-options"
+                placeholder="z. B. google/gemini-2.5-flash-lite"
+                autocomplete="off"
+              />
+              <button
+                id="btn-load-models"
+                class="btn btn-outline-secondary"
+                type="button"
+                title="Verfügbare Modelle vom Endpoint laden"
+              >
+                <i class="bi bi-arrow-repeat"></i>
+              </button>
+            </div>
+            <datalist id="perk-model-options"></datalist>
+            <div id="perk-model-hint" class="form-text"></div>
+          </div>
+
+          <div>
+            <label for="perk-critic-model" class="form-label small fw-medium">
+              Critic-Modell <span class="text-muted-token">(optional, andere Modellfamilie)</span>
+            </label>
+            <input
+              type="text"
+              class="form-control"
+              id="perk-critic-model"
+              list="perk-model-options"
+              placeholder="z. B. deepseek/deepseek-chat"
+              autocomplete="off"
+            />
+            <div class="form-text">
+              Leer = gleiches Modell wie Solve. Für echtes 4-Augen-Prinzip ein Modell aus einer anderen Familie wählen.
+            </div>
+          </div>
+
+          <details class="critic-target-box">
+            <summary class="small fw-medium">Critic eigenes Ziel (optional – lokal/extern mischen)</summary>
+            <div class="d-flex flex-column gap-2 mt-2">
+              <div>
+                <label for="perk-critic-url" class="form-label small fw-medium">Critic-URL</label>
+                <input
+                  type="url"
+                  class="form-control"
+                  id="perk-critic-url"
+                  list="perk-url-presets"
+                  placeholder="Leer = gleicher Endpoint. z. B. https://openrouter.ai/api/v1"
+                  autocomplete="off"
+                />
+              </div>
+              <div>
+                <label for="perk-critic-apikey" class="form-label small fw-medium">Critic API Key</label>
+                <input
+                  type="password"
+                  class="form-control"
+                  id="perk-critic-apikey"
+                  placeholder="Nur nötig, wenn der Critic einen anderen Anbieter nutzt"
+                  autocomplete="off"
+                />
+              </div>
+              <div>
+                <label for="perk-critic-mode" class="form-label small fw-medium">Critic-Umgebung</label>
+                <select class="form-select" id="perk-critic-mode">
+                  <option value="inherit">Wie Hauptmodell</option>
+                  <option value="local">Lokal</option>
+                  <option value="external">Extern</option>
+                </select>
+              </div>
+              <div class="form-text">
+                Beispiel: Hauptmodell lokal (Ollama) + Critic extern (OpenRouter) oder umgekehrt.
+              </div>
+            </div>
+          </details>
 
           <div>
             <label for="perk-apikey" class="form-label small fw-medium">API Key</label>

@@ -6,24 +6,67 @@ Every call is logged to runs/<run_id>/usage.jsonl (see PROJECT_PROMPT.md 5.5).
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+import contextvars
 import json
+import logging
 import os
+import random
 import re
 import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
-from openai import BadRequestError, OpenAI
+from openai import APIConnectionError, APITimeoutError, BadRequestError, InternalServerError, OpenAI, RateLimitError
+
+try:
+    import store as _store
+except ImportError:
+    _store = None  # type: ignore[assignment]
+
+logger = logging.getLogger("beeyondminds.llm")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RUNS_DIR = REPO_ROOT / "runs"
 
 # Load .env once without overriding already exported environment variables.
 load_dotenv(REPO_ROOT / ".env", override=False)
+
+# Thread- and request-safe per-call config overrides (replaces mutating global os.environ).
+_CONFIG_OVERRIDES: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar(
+    "beeyondminds_llm_overrides", default={}
+)
+
+_RETRYABLE_ERRORS = (RateLimitError, APITimeoutError, APIConnectionError, InternalServerError)
+_MAX_TRANSIENT_RETRIES = 3
+
+
+@contextmanager
+def config_override(overrides: dict[str, str]) -> Iterator[None]:
+    """Temporarily override LLM config keys strictly for the current execution context."""
+    merged = {**_CONFIG_OVERRIDES.get(), **{k: v for k, v in overrides.items() if v is not None}}
+    token = _CONFIG_OVERRIDES.set(merged)
+    try:
+        yield
+    finally:
+        _CONFIG_OVERRIDES.reset(token)
+
+
+def _cfg_get(key: str) -> str:
+    """Read config value: context override -> process env (.env) -> SQLite store."""
+    ctx_val = _CONFIG_OVERRIDES.get().get(key)
+    if ctx_val is not None and ctx_val.strip():
+        return ctx_val.strip()
+    val = os.getenv(key)
+    if val is not None and val.strip():
+        return val.strip()
+    if _store is not None:
+        return _store.get_setting(key, "").strip()
+    return ""
 
 PROVIDER_BASE_URLS: dict[str, str] = {
     "local": "http://localhost:8080/v1",
@@ -32,12 +75,23 @@ PROVIDER_BASE_URLS: dict[str, str] = {
     "ollama": "http://localhost:11434/v1",
     "lmstudio": "http://localhost:1234/v1",
     "openrouter": "https://openrouter.ai/api/v1",
+    "anthropic": "https://api.anthropic.com/v1",
+    "claude": "https://api.anthropic.com/v1",
+    "openai": "https://api.openai.com/v1",
+    "google": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
     "deepseek": "https://api.deepseek.com/v1",
     "zai": "https://api.z.ai/api/paas/v4",
     "z.ai": "https://api.z.ai/api/paas/v4",
     "zhipu": "https://api.z.ai/api/paas/v4",
+    "groq": "https://api.groq.com/openai/v1",
+    "mistral": "https://api.mistral.ai/v1",
+    "together": "https://api.together.xyz/v1",
+    "xai": "https://api.x.ai/v1",
+    "perplexity": "https://api.perplexity.ai",
+    "fireworks": "https://api.fireworks.ai/inference/v1",
+    "moonshot": "https://api.moonshot.cn/v1",
     "opencode": "https://opencode.ai/zen/v1",
-    "openai": "https://api.openai.com/v1",
 }
 
 # Abstract role names allowed in mission YAML `models:` blocks.
@@ -77,14 +131,14 @@ def resolve_config(step: str, model: str | None = None) -> dict[str, Any]:
     prefix = _step_env_prefix(step)
 
     provider = (
-        os.getenv(f"{prefix}_PROVIDER")
-        or os.getenv("LLM_PROVIDER")
+        _cfg_get(f"{prefix}_PROVIDER")
+        or _cfg_get("LLM_PROVIDER")
         or ""
     ).strip().lower()
 
     base_url = (
-        os.getenv(f"{prefix}_BASE_URL")
-        or os.getenv("LLM_BASE_URL")
+        _cfg_get(f"{prefix}_BASE_URL")
+        or _cfg_get("LLM_BASE_URL")
         or PROVIDER_BASE_URLS.get(provider, "")
         or PROVIDER_BASE_URLS["openrouter"]
     ).strip()
@@ -92,8 +146,8 @@ def resolve_config(step: str, model: str | None = None) -> dict[str, Any]:
     local = is_local_endpoint(base_url)
 
     api_key = (
-        os.getenv(f"{prefix}_API_KEY")
-        or os.getenv("LLM_API_KEY")
+        _cfg_get(f"{prefix}_API_KEY")
+        or _cfg_get("LLM_API_KEY")
         or ("local" if local else "")
     ).strip()
 
@@ -104,21 +158,26 @@ def resolve_config(step: str, model: str | None = None) -> dict[str, Any]:
     else:
         alias = (model or "").strip().lower()
         alias_env = {
-            "cheap": os.getenv("LLM_MODEL_CHEAP"),
-            "strong": os.getenv("LLM_MODEL_STRONG"),
-            "strong_other_family": os.getenv("LLM_MODEL_STRONG") or os.getenv("LLM_CRITIC_MODEL"),
+            "cheap": _cfg_get("LLM_MODEL_CHEAP"),
+            "strong": _cfg_get("LLM_MODEL_STRONG"),
+            "strong_other_family": _cfg_get("LLM_MODEL_STRONG") or _cfg_get("LLM_CRITIC_MODEL"),
         }.get(alias)
         resolved_model = (
-            os.getenv(f"{prefix}_MODEL")
+            _cfg_get(f"{prefix}_MODEL")
             or alias_env
-            or os.getenv("LLM_MODEL")
+            or _cfg_get("LLM_MODEL")
             or ("local-model" if local else "deepseek/deepseek-chat")
         ).strip()
 
     default_timeout = 180.0 if local else 90.0
-    timeout = float(os.getenv("LLM_TIMEOUT", str(default_timeout)))
-    temperature = float(os.getenv("LLM_TEMPERATURE", "0.1"))
-    max_tokens = int(os.getenv("LLM_MAX_TOKENS", "1500"))
+    timeout = float(_cfg_get("LLM_TIMEOUT") or str(default_timeout))
+    temperature = float(_cfg_get("LLM_TEMPERATURE") or "0.1")
+    default_max_tokens = 1500 if local else 3000
+    max_tokens = int(
+        _cfg_get(f"{prefix}_MAX_TOKENS")
+        or _cfg_get("LLM_MAX_TOKENS")
+        or str(default_max_tokens)
+    )
 
     if not api_key and not local:
         raise RuntimeError(
@@ -176,6 +235,22 @@ def _extract_usage(resp: Any, *, local: bool) -> tuple[int, int, float]:
     return prompt_tokens, completion_tokens, round(cost_usd, 8)
 
 
+def _estimate_cost(prompt_tokens: int, completion_tokens: int) -> float:
+    """Estimate cost from configurable per-1M-token prices (for providers that omit cost)."""
+    try:
+        input_price = float(_cfg_get("LLM_INPUT_PRICE_PER_M") or 0)
+        output_price = float(_cfg_get("LLM_OUTPUT_PRICE_PER_M") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    if input_price <= 0 and output_price <= 0:
+        return 0.0
+    return round(
+        (prompt_tokens / 1_000_000) * input_price
+        + (completion_tokens / 1_000_000) * output_price,
+        8,
+    )
+
+
 def _log_usage(
     *,
     run_id: str,
@@ -186,6 +261,7 @@ def _log_usage(
     cost_usd: float,
     latency_ms: int,
     status: str,
+    cost_estimated: bool = False,
 ) -> None:
     record = {
         "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -196,6 +272,7 @@ def _log_usage(
         "prompt_tokens": prompt_tokens,
         "completion_tokens": completion_tokens,
         "cost_usd": cost_usd,
+        "cost_estimated": cost_estimated,
         "latency_ms": latency_ms,
         "status": status,
     }
@@ -275,16 +352,28 @@ def _call_once(
             kwargs["extra_body"] = {"usage": {"include": True}}
         return kwargs
 
+    def _create_with_retry(json_mode: bool) -> Any:
+        for attempt in range(_MAX_TRANSIENT_RETRIES):
+            try:
+                return client.chat.completions.create(**_build_kwargs(json_mode))
+            except _RETRYABLE_ERRORS as exc:
+                if attempt + 1 >= _MAX_TRANSIENT_RETRIES:
+                    raise
+                delay = (0.8 * (2**attempt)) + random.uniform(0.0, 0.35)
+                logger.warning("Transient LLM error (%s), retrying in %.2fs", type(exc).__name__, delay)
+                time.sleep(delay)
+        raise RuntimeError("Unreachable retry loop exit")
+
     t0 = time.perf_counter()
     try:
-        resp = client.chat.completions.create(**_build_kwargs(use_json_mode))
+        resp = _create_with_retry(use_json_mode)
     except BadRequestError:
         if not use_json_mode:
             raise
         # Provider/model rejected response_format=json_object -> remember & retry without it.
         _NO_JSON_MODE.add((base_url, model))
         t0 = time.perf_counter()
-        resp = client.chat.completions.create(**_build_kwargs(False))
+        resp = _create_with_retry(False)
 
     latency_ms = int((time.perf_counter() - t0) * 1000)
     content = ""
@@ -319,6 +408,8 @@ def chat(
     last_error: Exception | None = None
     for attempt in range(2):
         step_label = step if attempt == 0 else f"{step}_retry"
+        # On a JSON retry, give the model more room: explore/solve outputs can be long.
+        attempt_max_tokens = cfg["max_tokens"] if attempt == 0 else min(max(cfg["max_tokens"], 3000) * 2, 8000)
         try:
             raw, p_tok, c_tok, cost, latency_ms = _call_once(
                 client,
@@ -326,7 +417,7 @@ def chat(
                 model=cfg["model"],
                 messages=messages,
                 temperature=cfg["temperature"],
-                max_tokens=cfg["max_tokens"],
+                max_tokens=attempt_max_tokens,
                 local=cfg["local"],
             )
         except Exception as exc:
@@ -344,6 +435,12 @@ def chat(
 
         try:
             parsed = parse_json_response(raw)
+            estimated = False
+            if cost == 0 and not cfg["local"] and (p_tok or c_tok):
+                estimated_cost = _estimate_cost(p_tok, c_tok)
+                if estimated_cost > 0:
+                    cost = estimated_cost
+                    estimated = True
             _log_usage(
                 run_id=run_id,
                 step=step_label,
@@ -353,10 +450,17 @@ def chat(
                 cost_usd=cost,
                 latency_ms=latency_ms,
                 status="ok",
+                cost_estimated=estimated,
             )
             return parsed
         except ValueError as exc:
             last_error = exc
+            estimated = False
+            if cost == 0 and not cfg["local"] and (p_tok or c_tok):
+                estimated_cost = _estimate_cost(p_tok, c_tok)
+                if estimated_cost > 0:
+                    cost = estimated_cost
+                    estimated = True
             _log_usage(
                 run_id=run_id,
                 step=step_label,
@@ -366,12 +470,20 @@ def chat(
                 cost_usd=cost,
                 latency_ms=latency_ms,
                 status="invalid_json",
+                cost_estimated=estimated,
             )
             if attempt == 0:
                 messages = [
                     *messages,
                     {"role": "assistant", "content": raw[:2000]},
-                    {"role": "user", "content": "Return valid JSON only."},
+                    {
+                        "role": "user",
+                        "content": (
+                            "Your previous answer was not valid JSON (it may have been truncated). "
+                            "Return ONLY a single valid JSON object. Keep lists short (max 10 items) "
+                            "and close all brackets."
+                        ),
+                    },
                 ]
 
     raise ValueError(f"Failed to get valid JSON for step '{step}' after retry: {last_error}")

@@ -114,9 +114,10 @@ export function renderDetails(details) {
 /* ==========================================================================
    Summary
    ========================================================================== */
-function buildSummaryCard({ label, value, icon, variant }) {
+function buildSummaryCard({ label, value, icon, variant, title }) {
   const card = document.createElement('div');
   card.className = `summary-card ${variant || ''}`;
+  if (title) card.title = title;
   card.innerHTML = `
     <div class="summary-icon"><i class="bi ${escapeHtml(icon)}"></i></div>
     <div class="summary-value">${escapeHtml(String(value))}</div>
@@ -127,6 +128,7 @@ function buildSummaryCard({ label, value, icon, variant }) {
 
 export function renderSummary(containerEl, summary = {}) {
   containerEl.innerHTML = '';
+  const estimated = summary.cost_estimated === true;
   const cards = [
     { label: 'Items', value: formatNumber(summary.items), icon: 'bi-list-check', variant: '' },
     { label: 'Verified', value: formatNumber(summary.verified), icon: 'bi-check2-circle', variant: 'summary-verified' },
@@ -134,7 +136,15 @@ export function renderSummary(containerEl, summary = {}) {
     { label: 'Escalated', value: formatNumber(summary.escalated), icon: 'bi-exclamation-octagon', variant: 'summary-escalated' },
     { label: 'Traps', value: formatNumber(summary.traps_found), icon: 'bi-exclamation-triangle', variant: 'summary-traps' },
     { label: 'Tokens', value: formatNumber(summary.tokens), icon: 'bi-cpu', variant: '' },
-    { label: 'Kosten (USD)', value: `$${Number(summary.cost_usd || 0).toFixed(4)}`, icon: 'bi-currency-dollar', variant: '' },
+    {
+      label: estimated ? 'Kosten (USD, geschätzt)' : 'Kosten (USD)',
+      value: `$${Number(summary.cost_usd || 0).toFixed(4)}`,
+      icon: 'bi-currency-dollar',
+      variant: '',
+      title: estimated
+        ? 'Geschätzt aus Token-Preisen (der Anbieter liefert keinen echten Kostenwert). Peak-Preise können abweichen.'
+        : 'Vom Anbieter gemeldete Kosten.',
+    },
   ];
 
   for (const card of cards) {
@@ -253,7 +263,7 @@ function buildStatusFilter(items) {
   return wrap;
 }
 
-function buildItemCard(item, index) {
+function buildItemCard(item, index, runId) {
   const statusKey = String(item.status || 'uncertain').toLowerCase();
   const meta = STATUS_META[statusKey] || STATUS_META.uncertain;
   const confidence = Number(item.confidence);
@@ -315,6 +325,37 @@ function buildItemCard(item, index) {
   const openBlock = buildStringList('Offene Punkte', item.open_points, 'item-arg-open');
   if (openBlock) body.appendChild(openBlock);
 
+  if (item.critic && typeof item.critic === 'object') {
+    const critic = item.critic;
+    const statusKey = String(critic.status || 'uncertain').toLowerCase();
+    const meta = STATUS_META[statusKey] || STATUS_META.uncertain;
+    const criticBlock = document.createElement('div');
+    criticBlock.className = 'item-critic-block border rounded-3 p-2 my-2';
+    const heading = document.createElement('div');
+    heading.className = 'd-flex flex-wrap align-items-center gap-2 mb-1';
+    heading.innerHTML = `
+      <span class="item-arg-title mb-0"><i class="bi bi-shield-check me-1"></i>Critic</span>
+      <span class="badge ${meta.badge}"><i class="bi ${meta.icon} me-1"></i>${escapeHtml(meta.label)}</span>
+      ${critic.model ? `<span class="small text-muted-token">${escapeHtml(critic.model)}</span>` : ''}
+    `;
+    criticBlock.appendChild(heading);
+    const criticPro = buildStringList('Critic Pro', critic.pro, 'item-arg-pro');
+    if (criticPro) criticBlock.appendChild(criticPro);
+    const criticContra = buildStringList('Critic Contra', critic.contra, 'item-arg-contra');
+    if (criticContra) criticBlock.appendChild(criticContra);
+    const criticRules = buildStringList('Regelverstöße', critic.rule_violations, 'item-arg-contra');
+    if (criticRules) criticBlock.appendChild(criticRules);
+    const criticOpen = buildStringList('Critic offene Punkte', critic.open_points, 'item-arg-open');
+    if (criticOpen) criticBlock.appendChild(criticOpen);
+    if (critic.better_answer) {
+      const better = document.createElement('div');
+      better.className = 'small text-muted-token mt-1';
+      better.textContent = `Alternativvorschlag: ${critic.better_answer}`;
+      criticBlock.appendChild(better);
+    }
+    body.appendChild(criticBlock);
+  }
+
   if (item.details && typeof item.details === 'object') {
     const detailsBlock = document.createElement('div');
     detailsBlock.className = 'item-details-block';
@@ -323,6 +364,65 @@ function buildItemCard(item, index) {
     title.innerHTML = '<i class="bi bi-braces me-1"></i>Details';
     detailsBlock.append(title, renderDetails(item.details));
     body.appendChild(detailsBlock);
+  }
+
+  if (runId && item.id) {
+    const verifyWrap = document.createElement('div');
+    verifyWrap.className = 'mt-3';
+
+    const verifyBtn = document.createElement('button');
+    verifyBtn.type = 'button';
+    verifyBtn.className = 'btn btn-sm btn-surface d-flex align-items-center gap-1';
+    verifyBtn.innerHTML = '<i class="bi bi-shield-check"></i>Antwort erneut prüfen';
+
+    const verifyResult = document.createElement('div');
+    verifyResult.className = 'mt-2 small';
+    verifyResult.hidden = true;
+
+    verifyBtn.addEventListener('click', async () => {
+      body.classList.remove('d-none');
+      wrapper.classList.add('open');
+      header.setAttribute('aria-expanded', 'true');
+      verifyBtn.disabled = true;
+      verifyBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Prüfe …';
+      verifyResult.hidden = true;
+      try {
+        const resp = await fetch('/api/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ run_id: runId, item_id: item.id }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.error) throw new Error(data.error || `HTTP ${resp.status}`);
+
+        const statusKey = String(data.status || 'uncertain').toLowerCase();
+        const meta = STATUS_META[statusKey] || STATUS_META.uncertain;
+        verifyResult.innerHTML = `
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <span class="badge ${meta.badge}"><i class="bi ${meta.icon} me-1"></i>Zweite Prüfung: ${escapeHtml(meta.label)}</span>
+            <span class="text-muted-token">${escapeHtml(data.model || '')}</span>
+          </div>
+        `;
+        const appendList = (title, values, className) => {
+          const block = buildStringList(title, values, className);
+          if (block) verifyResult.appendChild(block);
+        };
+        appendList('Pro (Prüfer)', data.pro, 'item-arg-pro');
+        appendList('Contra (Prüfer)', data.contra, 'item-arg-contra');
+        appendList('Regelverstöße', data.rule_violations, 'item-arg-contra');
+        appendList('Offene Punkte (Prüfer)', data.open_points, 'item-arg-open');
+        verifyResult.hidden = false;
+      } catch (err) {
+        verifyResult.innerHTML = `<span class="text-danger">Prüfung fehlgeschlagen: ${escapeHtml(err.message)}</span>`;
+        verifyResult.hidden = false;
+      } finally {
+        verifyBtn.disabled = false;
+        verifyBtn.innerHTML = '<i class="bi bi-shield-check"></i>Nochmal prüfen';
+      }
+    });
+
+    verifyWrap.append(verifyBtn, verifyResult);
+    body.appendChild(verifyWrap);
   }
 
   header.addEventListener('click', () => {
@@ -336,8 +436,9 @@ function buildItemCard(item, index) {
   return wrapper;
 }
 
-export function renderItems(containerEl, items = []) {
+export function renderItems(containerEl, items = [], options = {}) {
   containerEl.innerHTML = '';
+  const runId = options.runId || '';
   const sorted = [...asArray(items)].sort((a, b) => {
     const aKey = String(a.status || 'uncertain').toLowerCase();
     const bKey = String(b.status || 'uncertain').toLowerCase();
@@ -368,7 +469,7 @@ export function renderItems(containerEl, items = []) {
     }
 
     visible.forEach((item, index) => {
-      list.appendChild(buildItemCard(item, index));
+      list.appendChild(buildItemCard(item, index, runId));
     });
   };
 

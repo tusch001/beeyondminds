@@ -28,9 +28,9 @@ function formatInline(text) {
     return `\u0000CODE${idx}\u0000`;
   });
 
-  // Safe links [label](https://...)
+  // Safe links [label](https://...), including balanced parentheses inside URLs
   out = out.replace(
-    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+    /\[([^\]]+)\]\((https?:\/\/[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)\)/g,
     '<a class="md-link" href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
   );
 

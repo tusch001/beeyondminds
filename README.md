@@ -18,16 +18,19 @@ cd beeyondminds
 pip install -r requirements.txt
 cp .env.example .env          # add the API key (sent privately)
 python harness/run.py --mission missions/uc1_sales_kpis.yaml --limit 3
+
+# Web UI + API server (chat, workspaces, results viewer):
+python harness/server.py      # http://127.0.0.1:8765/
 ```
 
 ### Layout
 ```
-harness/    core (same for every topic): rules.md, prompts/, run.py, llm.py, data_tools.py
+harness/    core (same for every topic): rules.md, prompts/, run.py, llm.py, data_tools.py, store.py, server.py, search.py
 missions/   one YAML per topic (_template.yaml + examples)
 data/       datasets, one folder per topic (examples: uc1_sales_kpis, uc2_service_reports, uc3_customer_emails)
 wiki/       approved knowledge, reused across runs
-runs/       outputs (gitignored, except runs/examples/)
-frontend/   read-only results viewer
+runs/       outputs (gitignored, except runs/examples/); local SQLite config + workspaces
+frontend/   web UI: chat, workspaces, results viewer (backend results stay read-only)
 ```
 
 
@@ -773,11 +776,11 @@ Confidence values represent model assessments and should not be interpreted as c
 
 ### 12. Frontend and Human Handover
 
-The frontend is designed as a read-only results viewer.
+The web UI combines a **chat workspace** (chat, workspaces, presets/settings, live runs) with a **read-only results viewer** (runs, items, traps, decisions, critic, verification). Execution results always come from the backend; the frontend never recomputes business logic.
 
 Its purpose is to make the agent's work understandable without requiring users to inspect prompts, Python code, or individual JSON files.
 
-The planned interface includes:
+The current interface includes:
 
 #### Execution Overview
 
@@ -966,7 +969,7 @@ beeyondminds/
 | `data/` | Original business datasets |
 | `wiki/` | Approved reusable knowledge |
 | `runs/` | Generated execution artifacts |
-| `frontend/` | Domain-independent results viewer |
+| `frontend/` | Chat UI, workspaces, domain-independent results viewer |
 | `PROJECT_PROMPT.md` | Architecture and shared technical interfaces |
 | `AGENTS.md` | Instructions for AI-assisted development |
 | `TODO.md` | Development milestones and responsibilities |
@@ -1023,137 +1026,219 @@ Never commit the `.env` file.
 
 ---
 
-### 16. Model Configuration
+### 16. Model Setup (Local & Cloud)
 
-The harness uses an OpenAI-compatible model interface.
+`harness/llm.py` speaks standard OpenAI Chat Completions — any local server or cloud router works without code changes.
 
-The model provider can be configured through environment variables.
+#### 1. Local Models (On-Premise, no API key)
 
-#### Cloud Models — OpenRouter
+| Engine | Start server & load any model | `.env` config |
+|---|---|---|
+| **Ollama** | `ollama pull qwen2.5:7b` (or `llama3.1:8b`, `mistral`, ...) | `LLM_PROVIDER=ollama` + `LLM_MODEL=qwen2.5:7b` |
+| **llama.cpp** | `llama-server -m path/to/model.gguf --port 8080` | `LLM_PROVIDER=local` + `LLM_MODEL=local-model` |
+| **LM Studio** | Load any GGUF model → *Local Server* (`:1234`) | `LLM_PROVIDER=lmstudio` + `LLM_MODEL=<loaded-id>` |
 
-Example `.env` configuration:
+> Any other local OpenAI-compatible server (vLLM, Jan, LocalAI): set `LLM_BASE_URL=http://localhost:<port>/v1` + `LLM_MODEL=<id>`.
 
-```dotenv
-LLM_BASE_URL=https://openrouter.ai/api/v1
-LLM_API_KEY=your-api-key
-LLM_MODEL=your-model-id
-TEAM_MEMBER=your-name
-```
+#### 2. Cloud Models & Routers
 
-#### Local Models — llama.cpp
+| Provider | `.env` config | Notes |
+|---|---|---|
+| **OpenRouter** *(1 key for all models)* | `LLM_PROVIDER=openrouter`, `LLM_API_KEY=...`, `LLM_MODEL=google/gemini-2.5-flash-lite` | Gemini, Claude, GPT, DeepSeek, Qwen, Llama via one endpoint |
+| **Anthropic Claude** | `LLM_PROVIDER=anthropic`, `LLM_API_KEY=sk-ant-...`, `LLM_MODEL=claude-sonnet-5` | Uses Anthropic's OpenAI-compatible `/v1` layer (JSON mode auto-falls back to plain JSON) |
+| **Google Gemini** | `LLM_PROVIDER=google`, `LLM_API_KEY=...`, `LLM_MODEL=gemini-2.5-flash` | OpenAI-compatible `/v1beta/openai` endpoint |
+| **DeepSeek** | `LLM_PROVIDER=deepseek`, `LLM_API_KEY=sk-...`, `LLM_MODEL=deepseek-flash` | Direct API; set token prices for cost estimates (see below) |
+| **OpenAI / Groq / Mistral** | `LLM_PROVIDER=openai` *(or `groq`, `mistral`)* + key + model | Built-in base URLs |
+| **xAI / Together / Perplexity / Fireworks / Moonshot / Z.AI / OpenCode** | `LLM_PROVIDER=xai` *(or `together`, `perplexity`, `fireworks`, `moonshot`, `zai`, `opencode`)* + key + model | Built-in base URLs |
+| **Custom OpenAI-compatible API** | `LLM_BASE_URL=https://.../v1` + key + model | Azure, corporate gateways, etc. For the web UI also add the host to `HARNESS_ALLOWED_HOSTS` |
 
-Start a compatible local model server and configure:
+#### 3. Independent 2-Model Setup (SOLVE ≠ CRITIC)
 
-```dotenv
-LLM_BASE_URL=http://localhost:8080/v1
-LLM_API_KEY=local
-LLM_MODEL=your-local-model-id
-TEAM_MEMBER=your-name
-```
-
-#### Local Models — Ollama
-
-An OpenAI-compatible Ollama endpoint can also be used as a target integration.
+Use a second model family for independent review. Three equivalent ways:
 
 ```dotenv
-LLM_BASE_URL=http://localhost:11434/v1
-LLM_API_KEY=ollama
-LLM_MODEL=your-local-model-id
-TEAM_MEMBER=your-name
+# .env – global default
+LLM_MODEL=google/gemini-2.5-flash-lite
+LLM_CRITIC_MODEL=openai/gpt-4o-mini
 ```
 
-The configured model identifier must match the model exposed by the respective server.
+```yaml
+# missions/<name>.yaml – per mission
+models:
+  solve: "google/gemini-2.5-flash-lite"
+  critic: "deepseek/deepseek-chat"
+```
 
-Local execution provides greater control over where data is processed.
+```powershell
+# CLI – per run
+python harness/run.py --mission missions/demo_expense_audit.yaml --critic-model openai/gpt-4o-mini
+```
 
-It does not eliminate the need for privacy checks, secure logging, or execution isolation.
+In the **UI**, open *Presets → Neu/Bearbeiten*, set **Modell** and **Critic-Modell**.
+The ⟳ button next to *Modell* loads all available model IDs from the endpoint
+(`GET /api/models`, cached 10 min) so you can pick from OpenRouter, Ollama, LM Studio, etc.
 
-Provider compatibility and structured output behavior should be validated before production use.
+**Mixed local + cloud (recommended for privacy):** keep `SOLVE` local and only send the
+independent review to a cloud model — or vice versa. In the UI open
+*Critic eigenes Ziel* and set a separate Critic URL / key; via `.env`:
+
+```dotenv
+LLM_PROVIDER=local
+LLM_MODEL=qwen2.5:7b                  # data stays on-prem
+LLM_CRITIC_PROVIDER=openrouter
+LLM_CRITIC_BASE_URL=https://openrouter.ai/api/v1
+LLM_CRITIC_API_KEY=sk-or-v1-...
+LLM_CRITIC_MODEL=deepseek/deepseek-chat
+```
+
+#### 4. UI / Backend SQLite Presets
+
+Keys and presets can also be managed via the backend SQLite store (`runs/config.db`, gitignored; secrets are never returned in plaintext):
+- 1-click starter templates: `GET /api/presets/templates` · `POST /api/presets/templates/<id>`
+- Custom presets & global settings: `/api/presets` · `/api/settings`
+
+**Cost tracking:** OpenRouter returns real costs. DeepSeek/Direct APIs often return tokens only; set
+`LLM_INPUT_PRICE_PER_M` and `LLM_OUTPUT_PRICE_PER_M` (USD per 1M tokens) to get an estimated
+`cost_usd` in `usage.jsonl` and `results.json`.
+
+> **Wichtig – geschätzte Werte:** Bei Providern ohne `cost`-Feld (z. B. DeepSeek) sind `cost_usd`
+> und die UI-Kosten **Schätzungen** aus Token-Preisen, keine Abrechnungswerte. Sie werden in
+> `usage.jsonl` mit `"cost_estimated": true` markiert; im Results-Viewer steht dann
+> **„Kosten (USD, geschätzt)“**. Peak-Preise, Cache-Rabatte und Modellwechsel können abweichen.
+> Beispiel DeepSeek Flash (Off-Peak): `0.15` / `0.60`.
+
+**Re-verification:** in the Results view, open an item and click **Antwort erneut prüfen**. The
+existing answer is sent back to the CRITIC model as an independent verification; the verdict is
+written to `runs/<run_id>/verifications.json` and shown in the UI.
+
+#### 4b. Presets and Running Jobs
+
+- A preset is read **when a run starts**. Changing the preset in the sidebar affects the **next
+  message/run**, not a run that is already in progress.
+- For step-specific mixing, use the preset fields **Modell** and **Critic-Modell** (optionally a
+  separate Critic URL/key). That is the supported way to use a different model for CRITIC while
+  SOLVE stays on another provider.
+- Within one run the model/endpoint stays fixed so that results, costs and provenance remain
+  consistent. To change models mid-conversation, send the next message after switching the preset.
+
+#### 5. Web Search (opt-in, multi-provider)
+
+Web search is **off by default** and only used when explicitly enabled (`--web-search`, mission `web_search: true`, or UI toggle). Users can configure **multiple** providers; the active one is selected in **Settings → Websuche** (or via `.env` / `POST /api/settings`).
+
+| Priority | Provider | Quality | Setup |
+|---|---|---|---|
+| 1 | Brave Search | Full web index | `BRAVE_API_KEY` |
+| 2 | Tavily | AI extracts | `TAVILY_API_KEY` |
+| 3 | SearXNG | Self-hosted, privacy-friendly | `SEARXNG_URL=http://localhost:8889` |
+| 4 | Wikipedia API | **Limited** (encyclopedia, not live web) | zero config |
+
+**UI:** gear icon → *Websuche* → choose `Automatisch`, `Brave`, `Tavily`, `SearXNG` or `Wikipedia`, enter keys/URL, **Speichern**. Settings are stored in the local SQLite config store (secrets masked on read).
+
+**Local SearXNG (Docker):**
+
+```bash
+docker compose -f docker-compose.search.yml up -d
+# UI: SearXNG URL = http://localhost:8889, provider = SearXNG
+```
+
+The compose file maps `8889` because `8888` is often already used; change the port in `docker-compose.search.yml` if needed.
+
+`GET /api/health` and `GET /api/settings` report the active provider and quality. Wikipedia is useful for definitions/history but weak for current product or market facts.
 
 ---
 
 ### 17. Running a Mission
 
-The following commands describe the intended CLI interface.
-
-**Development status:** The core pipeline must be implemented before these commands can complete full mission executions.
-
-#### Sales KPI Analysis
-
 ```bash
-python harness/run.py \
-  --mission missions/uc1_sales_kpis.yaml
+# Mission run (full or limited sample)
+python harness/run.py --mission missions/demo_expense_audit.yaml
+python harness/run.py --mission missions/uc1_sales_kpis.yaml --limit 3
+
+# Override model or enable opt-in DLP-guarded web search
+python harness/run.py --mission missions/uc2_service_reports.yaml --limit 5 --model openai/gpt-4o-mini
+python harness/run.py --question "Check policy conflicts" --data-dir data/demo_expense_audit
+
+# Start local Web UI + API server (http://127.0.0.1:8765/)
+python harness/server.py
 ```
-
-#### Service Report Analysis
-
-```bash
-python harness/run.py \
-  --mission missions/uc2_service_reports.yaml
-```
-
-#### Customer Communication
-
-```bash
-python harness/run.py \
-  --mission missions/uc3_customer_emails.yaml
-```
-
-#### Limited Development Run
-
-Use the `--limit` parameter to restrict the number of items processed per task.
-
-```bash
-python harness/run.py \
-  --mission missions/uc1_sales_kpis.yaml \
-  --limit 3
-```
-
-#### Override the Default Model
-
-```bash
-python harness/run.py \
-  --mission missions/uc1_sales_kpis.yaml \
-  --model your-model-id \
-  --limit 3
-```
-
-#### CLI Parameters
 
 | Parameter | Description |
 |---|---|
-| `--mission` | Path to the mission configuration |
-| `--limit` | Optional maximum number of items per task |
-| `--model` | Optional default model override |
+| `--mission` | Path to mission YAML (`missions/*.yaml`) |
+| `--limit` | Max items per task (for cheap dev runs) |
+| `--model` | Override default model for all steps |
+| `--resume` | Resume an existing `run_id` from checkpoints |
+| `--question` / `--data-dir` | Ad-hoc Q&A on any data folder |
+| `--web-search` | Enable opt-in web search (outbound DLP + injection filter) |
+| `--critic-model` | Override the model for the CRITIC step only |
+
+#### Workspaces (Chat / Project)
+
+- **Multiple workspaces** can coexist in the left sidebar; click one to make it active. The active workspace is highlighted and its projects/files are listed below.
+- **Managed:** uploads are stored in `runs/workspaces/<workspace_id>/data/` (isolated, gitignored).
+- **Linked:** select a local folder via the native dialog; it is read-only and the sidebar lists its **subfolders/projects** and supported files (CSV/JSON/TXT/MD). Opening the same folder again reuses the existing workspace.
+- **Chats:** each chat remembers its workspace; new chats inherit the active workspace. An empty “Neue Sitzung” is reused instead of stacking duplicates, and chats persist locally across reloads.
+- API: `POST /api/workspaces` (`local_path` for linked), `POST /api/workspaces/<id>/files` (uploads), `GET /api/workspaces/<id>` (returns `files` with `kind` + `rel_path`), `DELETE /api/workspaces/<id>` (never deletes a linked folder).
+- Runs are tagged with `workspace_id` in `runs/index.json` and can be filtered via `GET /api/runs?workspace_id=<id>`.
+
+---
+
+### 17b. VS Code Integration
+
+The harness ships with three levels of VS Code support. **Full step-by-step setup: [`docs/VS_CODE.md`](docs/VS_CODE.md).**
+
+1. **Tasks** (`.vscode/tasks.json`): *Terminal → Run Task* →
+   `Harness: Server starten`, `Harness: Demo-Run (Spesen)`, `Harness: Benchmark (offline)`.
+   The UI is then available at `http://127.0.0.1:8765/` (open via *Simple Browser*).
+2. **MCP server** (`harness/mcp_server.py`, configured in `.vscode/mcp.json`):
+   exposes `list_presets`, `list_preset_templates`, `apply_preset_template`,
+   `list_missions`, `list_models`, `run_mission`, `ask_data`, `list_runs`, `get_run`,
+   `verify_run` as tools to VS Code Copilot Agent Mode / Cursor / Claude. Uses only stdio and the
+   local repo — no network service, no extra dependencies.
+
+   **Using your presets in VS Code:** open the Chat view → *Configure Tools* (tools icon)
+   → enable **beeyondminds-harness**. Then ask, e.g.:
+   *“Run demo_expense_audit with preset `Local + Cloud Critic`, limit 3.”*
+   The agent calls `list_presets` / `run_mission` with the preset name, and the server
+   applies that preset's endpoint, key, model and critic model internally — keys never
+   appear in the chat. Note: VS Code's own model dropdown still selects the Copilot
+   model; the harness preset is selected through the tool.
+
+   `.vscode/mcp.json` points at `.venv/Scripts/python.exe` (Windows). On macOS/Linux
+   change it to `${workspaceFolder}/.venv/bin/python`.
+
+3. **Full sidebar extension** (optional): a thin TypeScript webview around the same HTTP API.
 
 ---
 
 ### 18. Viewing Results
 
-The frontend is designed to consume the generated results through a local static web server.
-
-From the repository root:
+The local server serves the web UI and the read-only results API:
 
 ```bash
-python -m http.server 8000 --bind 127.0.0.1
+python harness/server.py
+# or: .\.venv\Scripts\python.exe harness\server.py  (Windows)
 ```
 
 Open:
 
 ```text
-http://localhost:8000/frontend/
+http://127.0.0.1:8765/
 ```
 
-During frontend development, example results can be used:
+Views:
+- **Chat** – start runs, choose workspace/preset, see live progress and markdown answers
+- **Ergebnisse** – run picker, summary, items (answer, sources, pro/contra, critic, verify), traps, decisions
+- API: `GET /api/runs`, `GET /api/runs/<run_id>`, `GET /api/workspaces`, `GET /api/health`
+
+Fallback example data (if no real runs exist) is in:
 
 ```text
 runs/examples/index.example.json
 runs/examples/results.example.json
 ```
 
-The static server is intended for local development.
-
-It is not a production deployment architecture and should not be exposed publicly with sensitive mission data.
+The server binds to `127.0.0.1` only. It is a local delivery architecture, not a hardened production deployment, and should not be exposed publicly with sensitive mission data.
 
 ---
 
@@ -1189,8 +1274,6 @@ Define:
 - Known open questions
 
 #### Step 3 — Execute the Mission
-
-Once the core execution pipeline is available:
 
 ```bash
 python harness/run.py \
@@ -1308,13 +1391,13 @@ Regression test coverage should be expanded whenever new anomalies are discovere
 | Structured outputs | JSON |
 | Usage logging | JSON Lines |
 | Knowledge storage | Markdown and JSON Lines |
-| Frontend | Read-only web interface |
+| Frontend | Local web UI: chat + read-only results viewer |
 
 The project deliberately avoids unnecessary infrastructure dependencies.
 
 The MVP architecture does not require:
 
-- A database
+- A server database (a local stdlib `sqlite3` config store is used for presets, keys, workspaces and auth; execution results stay file-based)
 - A vector database
 - A distributed agent framework
 - A dedicated orchestration server
@@ -1443,28 +1526,19 @@ The architecture is designed to demonstrate that reliable agent execution does n
 
 ### 26. Project Status and Limitations
 
-**Status: Hackathon MVP — under development.**
+**Status: Working Hackathon MVP.**
 
-The repository defines the architecture, mission configuration, execution interfaces, example datasets, and frontend integration contract.
+The core backend pipeline (`load` → `profile` → `checks` → `EXPLORE` → `SOLVE` + `compute`/`search` → `CRITIC` → guardrails & `merge` → `results.json`), the hardened AST compute sandbox, the SQLite preset/workspace store, and the local HTTP bridge (`harness/server.py`) are implemented and running end-to-end.
 
-Some core functions remain implementation placeholders.
+Current limitations (vs. enterprise production deployment):
 
-The documented execution pipeline describes the intended system behavior and must be validated through completed implementations and end-to-end testing.
+- In-process AST sandbox instead of OS/container process isolation for `compute()`
+- Local single-node `ThreadingHTTPServer` + SQLite without authentication/RBAC or TLS
+- Heuristic regex/pattern checks may produce false positives or miss novel adversarial inputs
+- Uncalibrated LLM confidence scores and dependence on model quality
+- Business ambiguities still require explicit human review and sign-off
 
-Current limitations include:
-
-- Incomplete core execution functionality
-- No demonstrated production-grade computation isolation
-- Potential false positives and false negatives in anomaly detection
-- Dependence on language model quality
-- Uncalibrated model confidence assessments
-- Limited guarantees against adversarial input
-- Business ambiguities that require human decisions
-- No demonstrated production-grade authorization framework
-
-The harness should not be considered a certified security, compliance, or autonomous business execution platform.
-
-Its purpose is to establish a transparent and extensible foundation for controlled AI agent execution.
+The harness should not be considered a certified security, compliance, or autonomous business execution platform. Its purpose is to establish a transparent, lightweight foundation for controlled AI agent execution.
 
 ---
 
@@ -1477,6 +1551,7 @@ Its purpose is to establish a transparent and extensible foundation for controll
 | [TODO.md](TODO.md) | Development tasks and milestones |
 | [Mission Template](missions/_template.yaml) | Starting point for new business domains |
 | [Frontend Documentation](frontend/README.md) | Results viewer requirements |
+| [VS Code Setup](docs/VS_CODE.md) | Custom Endpoint models, MCP tools, tasks, troubleshooting |
 | [Core Rules](harness/rules.md) | Agent operating principles |
 
 ---

@@ -1,10 +1,10 @@
-import { getRun, listRuns } from './results.js';
+import { getRun, listRuns } from './results.js?v=critic-1';
 import {
   renderDecisions,
   renderItems,
   renderSummary,
   renderTraps,
-} from './results-view.js';
+} from './results-view.js?v=critic-1';
 
 /**
  * Wires the results viewer (run picker, summary, items, traps, decisions)
@@ -40,7 +40,7 @@ export function initResultsView() {
     activeRun = run;
     const summary = run.summary || {};
     renderSummary(dom.summary, summary);
-    renderItems(dom.panelItems, run.items || []);
+    renderItems(dom.panelItems, run.items || [], { runId: run.run_id });
     renderTraps(dom.panelTraps, run.traps || []);
     renderDecisions(dom.panelDecisions, run);
 

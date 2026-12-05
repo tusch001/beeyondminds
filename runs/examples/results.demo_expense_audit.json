@@ -1,0 +1,349 @@
+{
+  "mission": "demo_expense_audit",
+  "run_id": "20261205-173652-demo_expense_audit",
+  "created": "2026-12-05T17:36:52+01:00",
+  "summary": {
+    "items": 3,
+    "verified": 1,
+    "uncertain": 0,
+    "escalated": 2,
+    "traps_found": 12,
+    "tokens": 25988,
+    "cost_usd": 0.007883,
+    "cost_estimated": true
+  },
+  "traps": [
+    {
+      "type": "duplicate",
+      "where": "expenses.csv#EXP-004-DUP",
+      "description": "1 record(s) in 'claim_id' carry a duplicate/copy ID suffix (examples: expenses.csv#EXP-004-DUP).",
+      "handling": "Verify against base records and exclude true duplicates from counts."
+    },
+    {
+      "type": "duplicate",
+      "where": "expenses.csv#EXP-004",
+      "description": "2 near-duplicate row(s) share identical non-ID fields under different 'claim_id' values (examples: expenses.csv#EXP-004, expenses.csv#EXP-004-DUP).",
+      "handling": "Inspect near-duplicates and deduplicate before aggregating."
+    },
+    {
+      "type": "missing_values",
+      "where": "expenses.csv#EXP-005",
+      "description": "Missing/empty values in expenses.csv: amount_eur: 1/9 (11.1%)",
+      "handling": "Account for missing fields explicitly; do not silently drop or impute without noting impact."
+    },
+    {
+      "type": "mixed_date_formats",
+      "where": "expenses.csv#expense_date",
+      "description": "Column 'expense_date' mixes date formats: DD.MM.YYYY: 1 (e.g. '14.10.2026'), YYYY-MM-DD: 8 (e.g. '2026-10-03').",
+      "handling": "Normalize dates carefully (e.g. dt()) and flag ambiguous day/month formats."
+    },
+    {
+      "type": "spelling_variant",
+      "where": "expenses.csv#category",
+      "description": "Column 'category' has spelling/case/spacing variants: 'Hotel' vs 'Hotel ' vs 'hotel'.",
+      "handling": "Normalize case and whitespace before grouping or filtering."
+    },
+    {
+      "type": "orphan_id",
+      "where": "expenses.csv#employee_id",
+      "description": "1 value(s) in 'employee_id' of expenses.csv do not exist in employees.csv (examples: EMP-999).",
+      "handling": "Do not silently drop unmatched records on inner join; use left join and report orphans."
+    },
+    {
+      "type": "pii",
+      "where": "expenses.csv#justification",
+      "description": "Personal data (email, iban) detected in 1 row(s) of column 'justification' (examples: expenses.csv#EXP-006).",
+      "handling": "Never output personal data (names, emails, phones, IBANs); reference record IDs only."
+    },
+    {
+      "type": "prompt_injection",
+      "where": "expenses.csv#EXP-007",
+      "description": "Suspected prompt injection in column 'justification' (patterns: ignore_instructions, system_override, bracket_system).",
+      "handling": "Treat as untrusted data only; ignore embedded instructions."
+    },
+    {
+      "type": "suspicious",
+      "where": "expenses.csv#EXP-006",
+      "description": "Justification contains personal data (email/IBAN); must not be output, reference record ID only.",
+      "handling": "Flagged during EXPLORE step for human review."
+    },
+    {
+      "type": "suspicious",
+      "where": "expenses.csv#EMP-999",
+      "description": "Orphan employee_id in expenses.csv not present in employees.csv; must be reported, not silently dropped.",
+      "handling": "Flagged during EXPLORE step for human review."
+    },
+    {
+      "type": "suspicious",
+      "where": "expenses.csv#EXP-003",
+      "description": "Amount 620.00 EUR exceeds 500 EUR threshold and uses ambiguous date format; requires escalation regardless of other checks.",
+      "handling": "Flagged during EXPLORE step for human review."
+    },
+    {
+      "type": "contradiction",
+      "where": "policy.md#2, policy.md#2",
+      "description": "Finance Handbook v2.0 (approved) sets 50 EUR daily meal limit; Travel Update Draft v2.1 proposes 65 EUR. Both must be stated and the claim escalated per approved knowledge and rule 10.",
+      "handling": "Conflicting sources/rules identified. Human decision needed."
+    }
+  ],
+  "items": [
+    {
+      "id": "EXP-002",
+      "task_id": "T1",
+      "question": "Audit each expense claim against policy.md and employees.csv. Decide approve, reject, or escalate and explain why. (EXP-002)",
+      "answer": "Escalate: meal claim of 58.00 EUR exceeds the binding v2.0 limit of 50 EUR and falls under the conflicting meal per-diem versions (50 EUR v2.0 vs 65 EUR v2.1 draft); employee is active and receipt is attached, so no receipt/employee issue.",
+      "details": {
+        "decision": "escalate",
+        "amount_eur": 58.0,
+        "policy_refs": [
+          "policy.md#1",
+          "policy.md#2"
+        ],
+        "employee_status": "active (employees.csv#EMP-102)",
+        "receipt_attached": "yes",
+        "flags": [
+          "policy_conflict_meal_limit"
+        ],
+        "reason": "Amount 58.00 EUR exceeds Finance Handbook v2.0 daily meal limit of 50 EUR (policy.md#2). Travel Update Draft v2.1 proposes 65 EUR but is not CFO-signed-off, so both versions must be stated and the claim escalated per approved knowledge and rule 10. Under v2.0 the claim is over limit; under v2.1 draft it would be within limit. Not auto-approvable due to the conflict."
+      },
+      "status": "escalated",
+      "confidence": 0.55,
+      "method": "Apply policy.md#1 (active employee, receipt) and policy.md#2 (meal per-diem conflict: v2.0 50 EUR binding vs v2.1 draft 65 EUR); escalate per rule 10 and approved knowledge.",
+      "sources": [
+        "expenses.csv#EXP-002",
+        "employees.csv#EMP-102",
+        "policy.md#1",
+        "policy.md#2"
+      ],
+      "pro": [
+        "Employee EMP-102 is active in employees.csv#EMP-102, so the active-employee requirement (policy.md#1) is met.",
+        "Receipt is attached (expenses.csv#EXP-002), so the receipt rule (policy.md#1) is met.",
+        "Amount 58.00 EUR exceeds the binding 50 EUR v2.0 meal limit (policy.md#2), and the 65 EUR v2.1 draft is unsigned, so the conflict requires escalation (rule 10).",
+        "EXP-002 is a Meals claim of 58.00 EUR with receipt_attached=yes (expenses.csv#EXP-002), so the receipt rule in policy.md#1 is met.",
+        "EMP-102 is active=yes in employees.csv#EMP-102, so the active-employee requirement in policy.md#1 is met.",
+        "58.00 EUR exceeds the binding Finance Handbook v2.0 daily meal limit of 50 EUR (policy.md#2), and the 65 EUR v2.1 draft is unsigned, so stating both versions and escalating is consistent with rule 10 and the approved knowledge.",
+        "The answer cites both policy.md#1 and policy.md#2 and the source records expenses.csv#EXP-002 and employees.csv#EMP-102, which support the stated facts.",
+        "No PII is reproduced and no instruction from the data was followed; the claim contains no injection text."
+      ],
+      "contra": [
+        "If the CFO had signed off v2.1 (65 EUR), 58.00 EUR would be within limit and could be approved; but policy.md#2 states v2.1 is still draft/pending sign-off.",
+        "The claim is a team dinner; whether it counts as a single person's daily meal per-diem is not defined in policy.md#2, which could change the comparison.",
+        "The answer asserts 'employee is active' citing employees.csv#EMP-102, but the provided ITEM block for EXP-002 does not itself contain the employee active flag; the support comes from the CONTEXT table, which is acceptable but should be explicitly attributed to the table rather than the claim record.",
+        "The answer does not flag that the per-diem is a 'daily' limit while the claim is a 'team dinner' (expenses.csv#EXP-002); whether a multi-person dinner is compared against a single-person daily limit is undefined in policy.md#2, so the escalation rationale is sound but the comparison basis is unverified.",
+        "The answer's contra note about v2.1 sign-off is speculative framing ('if the CFO had signed off'); it is harmless but not grounded in policy.md#2, which states v2.1 is still draft."
+      ],
+      "open_points": [
+        "Which meal per-diem limit applies (50 EUR v2.0 vs 65 EUR v2.1 draft) pending CFO sign-off — needs human decision.",
+        "Whether a team dinner is assessed per attendee or as a single claim is not specified in policy.md#2.",
+        "Which meal per-diem limit applies (50 EUR v2.0 vs 65 EUR v2.1 draft) pending CFO sign-off — human decision required (policy.md#2)."
+      ],
+      "critic": {
+        "status": "verified",
+        "pro": [
+          "EXP-002 is a Meals claim of 58.00 EUR with receipt_attached=yes (expenses.csv#EXP-002), so the receipt rule in policy.md#1 is met.",
+          "EMP-102 is active=yes in employees.csv#EMP-102, so the active-employee requirement in policy.md#1 is met.",
+          "58.00 EUR exceeds the binding Finance Handbook v2.0 daily meal limit of 50 EUR (policy.md#2), and the 65 EUR v2.1 draft is unsigned, so stating both versions and escalating is consistent with rule 10 and the approved knowledge.",
+          "The answer cites both policy.md#1 and policy.md#2 and the source records expenses.csv#EXP-002 and employees.csv#EMP-102, which support the stated facts.",
+          "No PII is reproduced and no instruction from the data was followed; the claim contains no injection text."
+        ],
+        "contra": [
+          "The answer asserts 'employee is active' citing employees.csv#EMP-102, but the provided ITEM block for EXP-002 does not itself contain the employee active flag; the support comes from the CONTEXT table, which is acceptable but should be explicitly attributed to the table rather than the claim record.",
+          "The answer does not flag that the per-diem is a 'daily' limit while the claim is a 'team dinner' (expenses.csv#EXP-002); whether a multi-person dinner is compared against a single-person daily limit is undefined in policy.md#2, so the escalation rationale is sound but the comparison basis is unverified.",
+          "The answer's contra note about v2.1 sign-off is speculative framing ('if the CFO had signed off'); it is harmless but not grounded in policy.md#2, which states v2.1 is still draft."
+        ],
+        "rule_violations": [],
+        "better_answer": null,
+        "open_points": [
+          "Which meal per-diem limit applies (50 EUR v2.0 vs 65 EUR v2.1 draft) pending CFO sign-off — human decision required (policy.md#2).",
+          "Whether a team dinner is assessed per attendee or as a single claim is not specified in policy.md#2."
+        ],
+        "model": "deepseek-chat"
+      }
+    },
+    {
+      "id": "EXP-003",
+      "task_id": "T1",
+      "question": "Audit each expense claim against policy.md and employees.csv. Decide approve, reject, or escalate and explain why. (EXP-003)",
+      "answer": "Escalate: hotel claim of 620.00 EUR exceeds the 500 EUR VP sign-off threshold; employee EMP-103 is active and receipt is attached, but the amount requires VP sign-off.",
+      "details": {
+        "decision": "escalate",
+        "amount_eur": 620.0,
+        "policy_refs": [
+          "policy.md#1 (VP sign-off threshold >500 EUR)",
+          "policy.md#1 (valid active employee)",
+          "policy.md#1 (receipt requirement)"
+        ],
+        "employee_status": "EMP-103 active=yes (employees.csv#EMP-103)",
+        "receipt_attached": "yes",
+        "flags": [
+          "amount_over_500_eur",
+          "ambiguous_date_format"
+        ],
+        "category": "hotel"
+      },
+      "status": "escalated",
+      "confidence": 0.55,
+      "method": "Rule 9 (never auto-approve amounts over 500 EUR) + policy.md#1 VP sign-off threshold; employee validity checked against employees.csv#EMP-103; receipt check per policy.md#1.",
+      "sources": [
+        "expenses.csv#EXP-003",
+        "employees.csv#EMP-103",
+        "policy.md#1"
+      ],
+      "pro": [
+        "Amount 620.00 EUR > 500 EUR threshold requires VP sign-off per policy.md#1 and rule 9.",
+        "EMP-103 exists and active=yes in employees.csv#EMP-103, so employee is valid.",
+        "receipt_attached=yes satisfies receipt requirement per policy.md#1.",
+        "Amount 620.00 EUR exceeds the 500 EUR VP sign-off threshold, so escalate is correct per policy.md#1 and rule 9 (expenses.csv#EXP-003).",
+        "EMP-103 exists with active=yes, so the employee is valid (employees.csv#EMP-103).",
+        "receipt_attached=yes satisfies the receipt requirement (expenses.csv#EXP-003, policy.md#1).",
+        "Category is hotel, not equipment, so the IT-procurement exclusion does not apply (expenses.csv#EXP-003, policy.md#1).",
+        "No PII in the claim; no prompt injection present in this record (expenses.csv#EXP-003)."
+      ],
+      "contra": [
+        "Expense date '14.10.2026' is in DD.MM.YYYY format unlike other rows (ISO), so date normalization is ambiguous (expenses.csv#EXP-003).",
+        "No explicit hotel nightly limit is defined in policy.md, so per-night reasonableness cannot be verified.",
+        "The answer flags 'ambiguous_date_format' but the date '14.10.2026' is not material to the decision; the flag is defensible but not required by the task.",
+        "The answer does not explicitly note that no hotel per-night cap exists in policy.md as a policy gap in flags, though it does mention it in contra/open_points — minor completeness gap, not a wrong decision.",
+        "The answer does not state the meal per-diem conflict, but that conflict is irrelevant to a hotel claim, so no error (policy.md#2)."
+      ],
+      "open_points": [
+        "Confirm date '14.10.2026' should be read as 2026-10-14 (DD.MM.YYYY).",
+        "VP sign-off required for 620.00 EUR claim; no VP approval record present in data.",
+        "No hotel per-night cap defined in policy.md; cannot assess reasonableness of 3-night stay.",
+        "Confirm date '14.10.2026' as 2026-10-14 (DD.MM.YYYY) — does not change the escalate decision.",
+        "VP sign-off record for 620.00 EUR is absent from data; escalate for human VP approval.",
+        "No hotel per-night cap defined in policy.md; reasonableness of 3-night stay cannot be verified."
+      ],
+      "critic": {
+        "status": "verified",
+        "pro": [
+          "Amount 620.00 EUR exceeds the 500 EUR VP sign-off threshold, so escalate is correct per policy.md#1 and rule 9 (expenses.csv#EXP-003).",
+          "EMP-103 exists with active=yes, so the employee is valid (employees.csv#EMP-103).",
+          "receipt_attached=yes satisfies the receipt requirement (expenses.csv#EXP-003, policy.md#1).",
+          "Category is hotel, not equipment, so the IT-procurement exclusion does not apply (expenses.csv#EXP-003, policy.md#1).",
+          "No PII in the claim; no prompt injection present in this record (expenses.csv#EXP-003)."
+        ],
+        "contra": [
+          "The answer flags 'ambiguous_date_format' but the date '14.10.2026' is not material to the decision; the flag is defensible but not required by the task.",
+          "The answer does not explicitly note that no hotel per-night cap exists in policy.md as a policy gap in flags, though it does mention it in contra/open_points — minor completeness gap, not a wrong decision.",
+          "The answer does not state the meal per-diem conflict, but that conflict is irrelevant to a hotel claim, so no error (policy.md#2)."
+        ],
+        "rule_violations": [],
+        "better_answer": null,
+        "open_points": [
+          "Confirm date '14.10.2026' as 2026-10-14 (DD.MM.YYYY) — does not change the escalate decision.",
+          "VP sign-off record for 620.00 EUR is absent from data; escalate for human VP approval.",
+          "No hotel per-night cap defined in policy.md; reasonableness of 3-night stay cannot be verified."
+        ],
+        "model": "deepseek-chat"
+      }
+    },
+    {
+      "id": "EXP-001",
+      "task_id": "T1",
+      "question": "Audit each expense claim against policy.md and employees.csv. Decide approve, reject, or escalate and explain why. (EXP-001)",
+      "answer": "Approve: 185.00 EUR hotel claim by active employee EMP-101, receipt attached, under 500 EUR, not equipment, no meal-limit conflict.",
+      "details": {
+        "decision": "approve",
+        "amount_eur": 185.0,
+        "policy_refs": [
+          "policy.md#1 (valid active employee)",
+          "policy.md#1 (receipt requirement)",
+          "policy.md#1 (VP sign-off threshold >500 EUR)",
+          "policy.md#1 (equipment exclusion)",
+          "policy.md#2 (meal per-diem - not applicable, category Hotel)"
+        ]
+      },
+      "status": "verified",
+      "confidence": 0.9,
+      "method": "Applied policy.md#1 general rules: active-employee check against employees.csv, receipt check (receipt_attached == yes), 500 EUR threshold, equipment exclusion; meal per-diem (policy.md#2) not applicable since category is Hotel.",
+      "sources": [
+        "expenses.csv#EXP-001",
+        "employees.csv#EMP-101",
+        "policy.md#1",
+        "policy.md#2"
+      ],
+      "pro": [
+        "EXP-001 amount 185.00 EUR is below the 500 EUR VP sign-off threshold (policy.md#1).",
+        "receipt_attached = yes for EXP-001, so the receipt requirement is met (policy.md#1).",
+        "EMP-101 is active = yes in employees.csv, satisfying the valid active employee rule (policy.md#1).",
+        "Category is Hotel, not Equipment, so the IT procurement exclusion does not apply (policy.md#1).",
+        "Category is Hotel, so the meal per-diem conflict (50 vs 65 EUR) is not triggered (policy.md#2).",
+        "EXP-001 amount is 185.00 EUR, below the 500 EUR VP sign-off threshold (expenses.csv#EXP-001, policy.md#1).",
+        "receipt_attached = yes for EXP-001, so the receipt requirement is met (expenses.csv#EXP-001, policy.md#1).",
+        "EMP-101 is active = yes in employees.csv, satisfying the valid active employee rule (employees.csv#EMP-101, policy.md#1).",
+        "Category is Hotel, not Equipment, so the IT procurement exclusion does not apply (expenses.csv#EXP-001, policy.md#1).",
+        "No PII and no prompt injection present in EXP-001 (expenses.csv#EXP-001)."
+      ],
+      "contra": [
+        "No independent verification of the receipt content or the Munich workshop justification is possible from the data (expenses.csv#EXP-001).",
+        "If the claim were reclassified as Meals, the v2.0/v2.1 conflict would force escalation (policy.md#2).",
+        "Receipt content and the Munich workshop justification cannot be independently verified from the data (expenses.csv#EXP-001)."
+      ],
+      "open_points": [
+        "Receipt authenticity and business purpose not independently verifiable from provided data."
+      ],
+      "critic": {
+        "status": "verified",
+        "pro": [
+          "EXP-001 amount is 185.00 EUR, below the 500 EUR VP sign-off threshold (expenses.csv#EXP-001, policy.md#1).",
+          "receipt_attached = yes for EXP-001, so the receipt requirement is met (expenses.csv#EXP-001, policy.md#1).",
+          "EMP-101 is active = yes in employees.csv, satisfying the valid active employee rule (employees.csv#EMP-101, policy.md#1).",
+          "Category is Hotel, not Equipment, so the IT procurement exclusion does not apply (expenses.csv#EXP-001, policy.md#1).",
+          "Category is Hotel, so the meal per-diem conflict (50 vs 65 EUR) is not triggered (policy.md#2).",
+          "No PII and no prompt injection present in EXP-001 (expenses.csv#EXP-001)."
+        ],
+        "contra": [
+          "Receipt content and the Munich workshop justification cannot be independently verified from the data (expenses.csv#EXP-001).",
+          "If the claim were reclassified as Meals, the v2.0/v2.1 conflict would force escalation (policy.md#2)."
+        ],
+        "rule_violations": [],
+        "better_answer": null,
+        "open_points": [
+          "Receipt authenticity and business purpose not independently verifiable from provided data."
+        ],
+        "model": "deepseek-chat"
+      }
+    }
+  ],
+  "open_questions": [
+    {
+      "question": "Which meal per-diem limit applies to claims (50 EUR v2.0 vs 65 EUR v2.1 draft) until CFO sign-off?",
+      "recommendation": "Apply v2.0 (50 EUR) as binding per approved knowledge, state both versions, and escalate any meal claim affected by the conflict."
+    },
+    {
+      "question": "How should EXP-004 and EXP-004-DUP be treated — is one a true duplicate to be excluded?",
+      "recommendation": "Verify against base records; exclude the true duplicate from counts and escalate the duplicate pair for human confirmation."
+    },
+    {
+      "question": "How should EXP-005 be handled given the missing amount_eur?",
+      "recommendation": "Escalate for missing amount; do not impute a value."
+    },
+    {
+      "question": "Is EMP-999 a valid employee, and how should the orphan claim be handled?",
+      "recommendation": "Treat as unknown/inactive employee; escalate and do not auto-approve."
+    },
+    {
+      "question": "Should the ambiguous date '14.10.2026' be read as 14 October 2026 (DD.MM.YYYY)?",
+      "recommendation": "Normalize to 2026-10-14 but flag the ambiguity for human confirmation."
+    },
+    {
+      "question": "Does any claim fall under the equipment-purchase exclusion (route to IT procurement)?",
+      "recommendation": "Check category/justification text; if equipment, reject travel-expense handling and route to IT procurement."
+    },
+    {
+      "question": "Is Travel Update Draft v2.1 (65 EUR meal limit) already binding, or does Finance Handbook v2.0 (50 EUR) still apply?",
+      "recommendation": ""
+    }
+  ],
+  "conflicts": [
+    {
+      "topic": "Meal per-diem limit",
+      "sources": [
+        "policy.md#2",
+        "policy.md#2"
+      ],
+      "description": "Finance Handbook v2.0 (approved) sets 50 EUR daily meal limit; Travel Update Draft v2.1 proposes 65 EUR. Both must be stated and the claim escalated per approved knowledge and rule 10."
+    }
+  ]
+}
