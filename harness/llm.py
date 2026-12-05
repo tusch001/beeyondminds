@@ -118,6 +118,7 @@ def resolve_config(step: str, model: str | None = None) -> dict[str, Any]:
     default_timeout = 180.0 if local else 90.0
     timeout = float(os.getenv("LLM_TIMEOUT", str(default_timeout)))
     temperature = float(os.getenv("LLM_TEMPERATURE", "0.1"))
+    max_tokens = int(os.getenv("LLM_MAX_TOKENS", "1500"))
 
     if not api_key and not local:
         raise RuntimeError(
@@ -132,6 +133,7 @@ def resolve_config(step: str, model: str | None = None) -> dict[str, Any]:
         "local": local,
         "timeout": timeout,
         "temperature": temperature,
+        "max_tokens": max_tokens,
     }
 
 
@@ -253,6 +255,7 @@ def _call_once(
     model: str,
     messages: list[dict[str, str]],
     temperature: float,
+    max_tokens: int,
     local: bool,
 ) -> tuple[str, int, int, float, int]:
     """Send a single completion request, with automatic fallback if json_object is unsupported."""
@@ -264,6 +267,7 @@ def _call_once(
             "model": model,
             "messages": messages,
             "temperature": temperature,
+            "max_tokens": max_tokens,
         }
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
@@ -322,6 +326,7 @@ def chat(
                 model=cfg["model"],
                 messages=messages,
                 temperature=cfg["temperature"],
+                max_tokens=cfg["max_tokens"],
                 local=cfg["local"],
             )
         except Exception as exc:

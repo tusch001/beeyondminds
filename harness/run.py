@@ -266,7 +266,7 @@ def _format_task_text(task: dict[str, Any]) -> str:
 
 
 def _extract_item_question(task: dict[str, Any], item: dict[str, Any]) -> str:
-    for key in ("question", "task", "topic", "customer_complaint", "case_notes", "title", "description"):
+    for key in ("question", "task", "topic", "title", "description"):
         val = item.get(key)
         if isinstance(val, str) and val.strip():
             return val.strip()[:300]
@@ -410,10 +410,13 @@ def _solve_item(
                     "output": comp_out,
                 }
             )
+            comp_json = json.dumps(comp_out, ensure_ascii=False, default=str)
+            if len(comp_json) > 3000:
+                comp_json = comp_json[:3000] + "... [truncated; aggregate/summarize in pandas]"
             comp_block = (
                 f"\n\nCOMPUTATION ROUND {round_idx}:\n"
                 f"Code:\n{code}\n"
-                f"Output:\n{json.dumps(comp_out, ensure_ascii=False, default=str)}"
+                f"Output:\n{comp_json}"
             )
             if isinstance(comp_out, dict) and comp_out.get("error"):
                 comp_block += "\n" + _table_columns_hint(ds)
@@ -656,11 +659,17 @@ def _merge_item(
         else []
     )
 
+    better_answer = str(critic.get("better_answer") or "").strip() if critic else ""
+    critic_extra: list[str] = []
+    if better_answer and better_answer.lower() not in {"null", "none"}:
+        critic_extra.append(f"Critic suggested alternative: {better_answer}")
+
     pro = _dedup_str(_as_list_of_str(solve.get("pro")) + _as_list_of_str(critic.get("pro") if critic else []))
     contra = _dedup_str(
         _as_list_of_str(solve.get("contra"))
         + _as_list_of_str(critic.get("contra") if critic else [])
         + [f"Rule violation: {rv}" for rv in rule_violations]
+        + critic_extra
         + inj_notes
     )
     open_points = _dedup_str(
@@ -668,10 +677,15 @@ def _merge_item(
         + _as_list_of_str(critic.get("open_points") if critic else [])
     )
 
+    final_status = _stricter_status(solve_status, critic_status)
     try:
         confidence = round(max(0.0, min(1.0, float(solve.get("confidence", 0.5)))), 2)
     except (TypeError, ValueError):
         confidence = 0.5
+    if final_status == "escalated":
+        confidence = min(confidence, 0.55)
+    elif final_status == "uncertain":
+        confidence = min(confidence, 0.75)
 
     details = solve.get("details")
     if not isinstance(details, dict):
@@ -683,7 +697,7 @@ def _merge_item(
         "question": str(solve.get("_question") or solve.get("question") or ""),
         "answer": str(solve.get("answer", "")),
         "details": details,
-        "status": _stricter_status(solve_status, critic_status),
+        "status": final_status,
         "confidence": confidence,
         "method": str(solve.get("method", "")),
         "sources": _dedup_str(_as_list_of_str(solve.get("sources"))),
@@ -739,11 +753,15 @@ def _merge_traps(checks: list[dict[str, Any]], explore: dict[str, Any]) -> list[
             str(c.get("handling", "Flagged by automatic check.")),
         )
 
+    check_wheres = {str(c.get("where", "")).strip() for c in checks if c.get("where")}
     for s in explore.get("suspicious") or []:
         if isinstance(s, dict):
+            where_s = str(s.get("where", "")).strip()
+            if where_s and where_s in check_wheres:
+                continue  # Already reported by deterministic check.
             _add(
                 "suspicious",
-                str(s.get("where", "")),
+                where_s,
                 str(s.get("description", "")),
                 "Flagged during EXPLORE step for human review.",
             )
@@ -883,7 +901,7 @@ def run(
     critic_model = _step_model(mission, "critic", model)
     solve_cfg = llm.resolve_config("solve", model=solve_model)
     if workers is None:
-        workers = 1 if solve_cfg["local"] else 4
+        workers = 1 if solve_cfg["local"] else 2
     workers = max(1, workers)
     default_ctx_cap = 6000 if solve_cfg["local"] else 24000
     max_context_chars = int(os.getenv("LLM_MAX_CONTEXT_CHARS", str(default_ctx_cap)))
@@ -986,21 +1004,38 @@ def run(
             cache_key = f"{task['id']}::{item_id}"
             if cache_key in existing_solves:
                 return idx, item, existing_solves[cache_key], [], []
-            ans, comps, srchs = _solve_item(
-                system_prompt=system_prompt,
-                solve_tpl=solve_tpl,
-                explore_str=explore_str,
-                mission=mission,
-                ds=ds,
-                task=task,
-                item=item,
-                prior_results=list(prior_results),
-                run_id=run_id,
-                model=solve_model,
-                max_context_chars=max_context_chars,
-                web_search_enabled=web_search_enabled,
-            )
-            return idx, item, ans, comps, srchs
+            try:
+                ans, comps, srchs = _solve_item(
+                    system_prompt=system_prompt,
+                    solve_tpl=solve_tpl,
+                    explore_str=explore_str,
+                    mission=mission,
+                    ds=ds,
+                    task=task,
+                    item=item,
+                    prior_results=list(prior_results),
+                    run_id=run_id,
+                    model=solve_model,
+                    max_context_chars=max_context_chars,
+                    web_search_enabled=web_search_enabled,
+                )
+                return idx, item, ans, comps, srchs
+            except Exception as exc:
+                fallback = {
+                    "id": item_id,
+                    "task_id": task["id"],
+                    "_question": _extract_item_question(task, item),
+                    "answer": "Escalated: model call failed during SOLVE.",
+                    "details": {"error": f"{type(exc).__name__}: {exc}"},
+                    "status": "escalated",
+                    "confidence": 0.0,
+                    "method": "fail-safe",
+                    "sources": [],
+                    "pro": [],
+                    "contra": [f"SOLVE failed ({type(exc).__name__}): {exc}"],
+                    "open_points": ["Re-run item with --resume or inspect error."],
+                }
+                return idx, item, fallback, [], []
 
         if workers == 1 or len(task_items) <= 1:
             for idx, item in enumerate(task_items):
@@ -1062,21 +1097,34 @@ def run(
             key = f"{t_obj['id']}::{ans_obj.get('id')}"
             if key in existing_critics:
                 return key, existing_critics[key], [], []
-            c_out, c_comps, c_srchs = _critic_item(
-                system_prompt=system_prompt,
-                critic_tpl=critic_tpl,
-                explore_str=explore_str,
-                mission=mission,
-                ds=ds,
-                task=t_obj,
-                item=it_obj,
-                solve_answer=ans_obj,
-                prior_results=list(prior_results),
-                run_id=run_id,
-                model=critic_model,
-                web_search_enabled=web_search_enabled,
-            )
-            return key, c_out, c_comps, c_srchs
+            try:
+                c_out, c_comps, c_srchs = _critic_item(
+                    system_prompt=system_prompt,
+                    critic_tpl=critic_tpl,
+                    explore_str=explore_str,
+                    mission=mission,
+                    ds=ds,
+                    task=t_obj,
+                    item=it_obj,
+                    solve_answer=ans_obj,
+                    prior_results=list(prior_results),
+                    run_id=run_id,
+                    model=critic_model,
+                    web_search_enabled=web_search_enabled,
+                )
+                return key, c_out, c_comps, c_srchs
+            except Exception as exc:
+                fallback = {
+                    "id": str(ans_obj.get("id", "")),
+                    "task_id": t_obj["id"],
+                    "status": "uncertain",
+                    "pro": [],
+                    "contra": [f"CRITIC failed ({type(exc).__name__}): {exc}"],
+                    "rule_violations": [],
+                    "better_answer": None,
+                    "open_points": ["Manual verification needed (CRITIC call failed)."],
+                }
+                return key, fallback, [], []
 
         if critic_workers == 1 or len(solved_records) <= 1:
             for rec in solved_records:

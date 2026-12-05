@@ -918,6 +918,14 @@ def context(
     return "\n\n".join(parts)
 
 
+_FORBIDDEN_COMPUTE_ATTRS = frozenset({
+    "api", "internals", "io", "compat", "testing", "util", "os", "sys", "subprocess",
+    "to_csv", "to_excel", "to_parquet", "to_pickle", "to_sql", "to_hdf",
+    "to_feather", "to_orc", "to_stata", "to_html", "to_xml", "to_clipboard",
+    "ExcelWriter", "HDFStore", "eval",
+})
+
+
 def _validate_compute_ast(code: str) -> str | None:
     """Return an error message if `code` violates sandbox AST rules, else None."""
     try:
@@ -928,8 +936,11 @@ def _validate_compute_ast(code: str) -> str | None:
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             return "Imports are not allowed in compute code."
-        if isinstance(node, ast.Attribute) and node.attr.startswith("_"):
-            return f"Access to private/dunder attribute '{node.attr}' is not allowed."
+        if isinstance(node, ast.Attribute):
+            if node.attr.startswith("_"):
+                return f"Access to private/dunder attribute '{node.attr}' is not allowed."
+            if node.attr.startswith("read_") or node.attr in _FORBIDDEN_COMPUTE_ATTRS:
+                return f"Access to forbidden I/O or internal attribute '{node.attr}' is not allowed."
         if isinstance(node, ast.Name):
             if node.id.startswith("__") or node.id in FORBIDDEN_AST_NAMES:
                 return f"Use of forbidden name '{node.id}' is not allowed."
@@ -941,10 +952,20 @@ def _helper_num(s: Any) -> Any:
 
 
 def _helper_dt(s: Any) -> Any:
-    try:
-        return pd.to_datetime(s, errors="coerce", format="mixed", dayfirst=True)
-    except (TypeError, ValueError):
-        return pd.to_datetime(s, errors="coerce", dayfirst=True)
+    """Parse ISO8601 dates strictly first, then remaining mixed dates with dayfirst=True."""
+    ser = s if isinstance(s, pd.Series) else pd.Series(s)
+    text = ser.astype("string").str.strip()
+    out = pd.Series(pd.NaT, index=ser.index, dtype="datetime64[ns]")
+    iso_mask = text.str.match(r"^\d{4}-\d{2}-\d{2}([ T].*)?$").fillna(False)
+    if iso_mask.any():
+        out.loc[iso_mask] = pd.to_datetime(text[iso_mask], errors="coerce", format="ISO8601")
+    rest_mask = (~iso_mask) & text.notna() & (text != "")
+    if rest_mask.any():
+        try:
+            out.loc[rest_mask] = pd.to_datetime(text[rest_mask], errors="coerce", dayfirst=True, format="mixed")
+        except (TypeError, ValueError):
+            out.loc[rest_mask] = pd.to_datetime(text[rest_mask], errors="coerce", dayfirst=True)
+    return out
 
 
 def compute(
@@ -966,8 +987,9 @@ def compute(
     if prior_results is not None:
         tables_copy["_results"] = pd.DataFrame(prior_results)
 
+    safe_builtins = {**SAFE_BUILTINS, "print": lambda *a, **kw: None}
     env: dict[str, Any] = {
-        "__builtins__": SAFE_BUILTINS,
+        "__builtins__": safe_builtins,
         "t": tables_copy,
         "pd": pd,
         "num": _helper_num,
