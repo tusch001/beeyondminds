@@ -1,0 +1,11 @@
+services:
+  searxng:
+    image: searxng/searxng:latest
+    container_name: beeyondminds-searxng
+    restart: unless-stopped
+    ports:
+      - "8889:8080"
+    environment:
+      - SEARXNG_BASE_URL=http://localhost:8889/
+    volumes:
+      - ./searxng:/etc/searxng:rw

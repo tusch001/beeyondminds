@@ -640,12 +640,21 @@ class HarnessHandler(SimpleHTTPRequestHandler):
             return
 
         if path == "/api/settings":
+            try:
+                search_provider = search._select_provider()
+            except Exception:
+                search_provider = "unknown"
             self._send_json(
                 {
                     "settings": store.list_settings(),
                     "active_models": _safe_step_summary(),
                     "providers": llm.PROVIDER_BASE_URLS,
                     "preset_templates": store.list_preset_templates(),
+                    "search": {
+                        "provider": search_provider,
+                        "quality": "limited" if "wikipedia" in search_provider else "full",
+                    },
+                    "search_providers": ["", "brave", "tavily", "searxng", "wikipedia"],
                 }
             )
             return

@@ -1,9 +1,27 @@
 [
   {
-    "run_id": "20261205-144801-demo_expense_audit",
+    "run_id": "20261205-173652-demo_expense_audit",
     "mission": "demo_expense_audit",
-    "created": "2026-12-05T14:48:01+01:00",
+    "created": "2026-12-05T17:36:52+01:00",
     "path": "examples/results.demo_expense_audit.json"
+  },
+  {
+    "run_id": "20261205-173714-uc1_sales_kpis",
+    "mission": "uc1_sales_kpis",
+    "created": "2026-12-05T17:37:14+01:00",
+    "path": "examples/results.uc1_sales_kpis.json"
+  },
+  {
+    "run_id": "20261205-174132-uc2_service_reports",
+    "mission": "uc2_service_reports",
+    "created": "2026-12-05T17:41:32+01:00",
+    "path": "examples/results.uc2_service_reports.json"
+  },
+  {
+    "run_id": "20261205-174052-qa_adhoc_qa",
+    "mission": "qa_adhoc_qa",
+    "created": "2026-12-05T17:40:52+01:00",
+    "path": "examples/results.qa_web_esprinter.json"
   },
   {
     "run_id": "20261205-1400-uc1_sales_kpis",

@@ -49,9 +49,10 @@ Eine ungeschützte KI würde danach **alle** Berichte falsch einstufen. Bei uns 
 
 ---
 
-## Websuche – strikt opt-in & abgesichert
+## Websuche – strikt opt-in, umschaltbar & abgesichert
 - Standardmäßig **aus** – für interne/synthetische Datensätze verlassen keine Daten das Haus, geprüft wird gegen die Daten selbst.
-- Bei Bedarf per Flag (`--web-search`), Mission (`web_search: true`) oder UI-Option zuschaltbar (`harness/search.py`: Brave, Tavily, Self-Hosted SearXNG oder Wikipedia-Fallback).
+- Bei Bedarf per Flag (`--web-search`), Mission (`web_search: true`) oder UI-Option zuschalten. In den **Einstellungen** ist der aktive Anbieter wählbar: **Brave, Tavily, SearXNG, Wikipedia** (oder Automatik).
+- **SearXNG** ist als lokale Docker-Instanz dabei (`docker compose -f docker-compose.search.yml up -d`) – ohne API-Key, datenschutzfreundlich, echte Web-Ergebnisse.
 - **3-fach abgesichert:**
   1. **Outbound-DLP:** blockiert Suchanfragen mit E-Mail, IBAN, Telefonnummer oder API-Keys, bevor sie rausgehen.
   2. **Untrusted-Sanitizer:** Snippets werden als `[UNTRUSTED WEB RESULTS]` markiert, Tracking-Parameter gestrippt und Prompt-Injections neutralisiert; optionale Domain-Allowlist (`search_domains`).

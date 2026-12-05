@@ -1,0 +1,65 @@
+{
+  "mission": "qa_adhoc_qa",
+  "run_id": "20261205-174052-qa_adhoc_qa",
+  "created": "2026-12-05T17:40:52+01:00",
+  "summary": {
+    "items": 1,
+    "verified": 1,
+    "uncertain": 0,
+    "escalated": 0,
+    "traps_found": 0,
+    "tokens": 15311,
+    "cost_usd": 0.0
+  },
+  "traps": [],
+  "items": [
+    {
+      "id": "Q1",
+      "task_id": "Q1",
+      "question": "Welche Reichweite hat der Mercedes-Benz eSprinter? Bitte mit Quelle.",
+      "answer": "Die Reichweite des Mercedes-Benz eSprinter hängt stark von Batteriegröße und Variante ab. Laut ADAC liegt die WLTP-Reichweite beim 56-kWh-Akku bei rund 220 km, beim 81-kWh-Akku bei bis zu 310 km. Mercedes-Benz selbst nennt für den Kastenwagen bis zu 271 km (WLTP innerorts) bzw. 221 km kombiniert für den eSprinter BASE 314. Neuere Fahrberichte (überarbeiteter eSprinter mit bis zu 113 kWh netto) nennen bis zu 440 km nach WLTP.",
+      "details": {
+        "Reichweite_56kWh": "ca. 220 km (WLTP)",
+        "Reichweite_81kWh": "bis zu 310 km (WLTP)",
+        "Kastenwagen_innerorts": "bis zu 271 km (WLTP innerorts)",
+        "BASE_314_kombiniert": "221 km (WLTP kombiniert)",
+        "Neuer_eSprinter_113kWh": "bis zu 440 km (WLTP)",
+        "Fahrgestell": "bis zu 400 km"
+      },
+      "status": "verified",
+      "confidence": 0.85,
+      "method": "Websuche (searxng) nach 'Mercedes eSprinter Reichweite WLTP'; Angaben aus mehreren Quellen gegenübergestellt, da die Reichweite konfigurationsabhängig ist.",
+      "sources": [
+        "web#https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mercedes-benz/esprinter/",
+        "web#https://www.mercedes-benz.de/vans/models/esprinter/panel-van/overview.html",
+        "web#https://logistra.de/news/fahrbericht-mercedes-benz-esprinter-endlich-mehr-effizienz-und-reichweite-286164.html",
+        "web#https://www.mercedes-benz.de/vans/models/esprinter/cab-chassis/overview.html",
+        "web#https://vision-mobility.de/galerien/fahrbericht-mercedes-benz-e-sprinter-bis-zu-440-km-reichweite-305258.html"
+      ],
+      "pro": [
+        "ADAC nennt 220 km (56 kWh) und bis zu 310 km (81 kWh) WLTP: web#https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mercedes-benz/esprinter/",
+        "Mercedes-Benz bestätigt bis zu 271 km innerorts bzw. 221 km kombiniert für BASE 314: web#https://www.mercedes-benz.de/vans/models/esprinter/panel-van/overview.html",
+        "Zwei unabhängige Fahrberichte nennen bis zu 440 km WLTP für den überarbeiteten eSprinter: web#https://logistra.de/news/fahrbericht-mercedes-benz-esprinter-endlich-mehr-effizienz-und-reichweite-286164.html und web#https://vision-mobility.de/galerien/fahrbericht-mercedes-benz-e-sprinter-bis-zu-440-km-reichweite-305258.html",
+        "ADAC bestätigt 220 km (56 kWh) und bis zu 310 km (81 kWh) WLTP: web#https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mercedes-benz/esprinter/",
+        "Mercedes-Benz Kastenwagen-Seite bestätigt bis zu 271 km innerorts und 221 km kombiniert für BASE 314: web#https://www.mercedes-benz.de/vans/models/esprinter/panel-van/overview.html",
+        "Zwei unabhängige Fahrberichte nennen bis zu 440 km WLTP bei bis zu 113 kWh netto: web#https://logistra.de/news/fahrbericht-mercedes-benz-esprinter-endlich-mehr-effizienz-und-reichweite-286164.html und web#https://vision-mobility.de/galerien/fahrbericht-mercedes-benz-e-sprinter-bis-zu-440-km-reichweite-305258.html",
+        "Fahrgestell mit bis zu 400 km Reichweite wird von der Herstellerseite gestützt: web#https://www.mercedes-benz.de/vans/models/esprinter/cab-chassis/overview.html"
+      ],
+      "contra": [
+        "Die Werte unterscheiden sich je nach Batteriegröße, Aufbau (Kastenwagen/Fahrgestell) und Modelljahr, daher ist keine einzelne Zahl allgemeingültig: web#https://www.mercedes-benz.de/vans/models/esprinter/cab-chassis/overview.html",
+        "WLTP-Werte weichen in der Praxis oft ab; es handelt sich um Hersteller-/Normangaben, nicht um gemessene Alltagsreichweiten: web#https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mercedes-benz/esprinter/",
+        "Die Antwort stellt mehrere Werte gegenüber, ohne eine einzelne Zahl als 'die' Reichweite zu benennen; das ist korrekt, da die Reichweite konfigurationsabhängig ist, könnte den Nutzer aber ohne klare Vorrangstellung verunsichern: web#https://www.mercedes-benz.de/vans/models/esprinter/cab-chassis/overview.html",
+        "Die 440-km-Angabe stammt aus Fahrberichten (Sekundärquellen), nicht direkt aus einer Herstellerangabe im Suchergebnis; sie ist als solche gekennzeichnet, aber nicht durch eine Mercedes-Seite im Suchlauf belegt: web#https://vision-mobility.de/galerien/fahrbericht-mercedes-benz-e-sprinter-bis-zu-440-km-reichweite-305258.html",
+        "WLTP-Werte sind Normangaben und keine gemessenen Alltagsreichweiten; die Antwort weist darauf hin, was die Einordnung absichert: web#https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mercedes-benz/esprinter/"
+      ],
+      "open_points": [
+        "Es ist unklar, welches Modelljahr/Batterievariante der Nutzer meint; die Reichweite variiert zwischen ca. 220 km und bis zu 440 km (WLTP).",
+        "Für eine exakte Angabe wäre die konkrete Variante (Batteriegröße, Kastenwagen vs. Fahrgestell, Modelljahr) nötig.",
+        "Der Nutzer hat keine Variante (Batteriegröße, Aufbau, Modelljahr) genannt; die Antwort deckt die Spannweite ab, was angemessen ist.",
+        "Alle zitierten URLs stammen aus den WEB SEARCH Runden; keine erfundenen Quellen gefunden."
+      ]
+    }
+  ],
+  "open_questions": [],
+  "conflicts": []
+}

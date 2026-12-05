@@ -1044,7 +1044,8 @@ Never commit the `.env` file.
 | **OpenRouter** *(1 key for all models)* | `LLM_PROVIDER=openrouter`, `LLM_API_KEY=...`, `LLM_MODEL=google/gemini-2.5-flash-lite` | Gemini, Claude, GPT, DeepSeek, Qwen, Llama via one endpoint |
 | **Anthropic Claude** | `LLM_PROVIDER=anthropic`, `LLM_API_KEY=sk-ant-...`, `LLM_MODEL=claude-sonnet-5` | Uses Anthropic's OpenAI-compatible `/v1` layer (JSON mode auto-falls back to plain JSON) |
 | **Google Gemini** | `LLM_PROVIDER=google`, `LLM_API_KEY=...`, `LLM_MODEL=gemini-2.5-flash` | OpenAI-compatible `/v1beta/openai` endpoint |
-| **OpenAI / DeepSeek / Groq / Mistral** | `LLM_PROVIDER=openai` *(or `deepseek`, `groq`, `mistral`)* + key + model | Built-in base URLs |
+| **DeepSeek** | `LLM_PROVIDER=deepseek`, `LLM_API_KEY=sk-...`, `LLM_MODEL=deepseek-chat` | Direct API, very cheap; return `cost_usd=0` unless the provider reports cost |
+| **OpenAI / Groq / Mistral** | `LLM_PROVIDER=openai` *(or `groq`, `mistral`)* + key + model | Built-in base URLs |
 | **xAI / Together / Perplexity / Fireworks / Moonshot / Z.AI / OpenCode** | `LLM_PROVIDER=xai` *(or `together`, `perplexity`, `fireworks`, `moonshot`, `zai`, `opencode`)* + key + model | Built-in base URLs |
 | **Custom OpenAI-compatible API** | `LLM_BASE_URL=https://.../v1` + key + model | Azure, corporate gateways, etc. For the web UI also add the host to `HARNESS_ALLOWED_HOSTS` |
 
@@ -1093,18 +1094,29 @@ Keys and presets can also be managed via the backend SQLite store (`runs/config.
 - 1-click starter templates: `GET /api/presets/templates` · `POST /api/presets/templates/<id>`
 - Custom presets & global settings: `/api/presets` · `/api/settings`
 
-#### 5. Web Search (opt-in)
+#### 5. Web Search (opt-in, multi-provider)
 
-Web search is **off by default** and only used when explicitly enabled (`--web-search`, mission `web_search: true`, or UI toggle). Provider auto-selection:
+Web search is **off by default** and only used when explicitly enabled (`--web-search`, mission `web_search: true`, or UI toggle). Users can configure **multiple** providers; the active one is selected in **Settings → Websuche** (or via `.env` / `POST /api/settings`).
 
 | Priority | Provider | Quality | Setup |
 |---|---|---|---|
 | 1 | Brave Search | Full web index | `BRAVE_API_KEY` |
 | 2 | Tavily | AI extracts | `TAVILY_API_KEY` |
-| 3 | SearXNG | Self-hosted | `SEARXNG_URL=http://localhost:8888` |
+| 3 | SearXNG | Self-hosted, privacy-friendly | `SEARXNG_URL=http://localhost:8889` |
 | 4 | Wikipedia API | **Limited** (encyclopedia, not live web) | zero config |
 
-For daily use, set a Brave/Tavily key in `.env` (or `POST /api/settings`). The Wikipedia fallback is useful for definitions/history but weak for current product or market facts; `GET /api/health` reports the active provider and quality.
+**UI:** gear icon → *Websuche* → choose `Automatisch`, `Brave`, `Tavily`, `SearXNG` or `Wikipedia`, enter keys/URL, **Speichern**. Settings are stored in the local SQLite config store (secrets masked on read).
+
+**Local SearXNG (Docker):**
+
+```bash
+docker compose -f docker-compose.search.yml up -d
+# UI: SearXNG URL = http://localhost:8889, provider = SearXNG
+```
+
+The compose file maps `8889` because `8888` is often already used; change the port in `docker-compose.search.yml` if needed.
+
+`GET /api/health` and `GET /api/settings` report the active provider and quality. Wikipedia is useful for definitions/history but weak for current product or market facts.
 
 ---
 

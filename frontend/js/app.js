@@ -90,6 +90,13 @@ const dom = {
   perkModeLocal: document.getElementById('perk-mode-local'),
   perkModeExternal: document.getElementById('perk-mode-external'),
   btnDeletePerk: document.getElementById('btn-delete-perk'),
+  settingsForm: document.getElementById('settings-form'),
+  searchProvider: document.getElementById('search-provider'),
+  searchBraveKey: document.getElementById('search-brave-key'),
+  searchTavilyKey: document.getElementById('search-tavily-key'),
+  searchSearxngUrl: document.getElementById('search-searxng-url'),
+  searchStatus: document.getElementById('search-status'),
+  settingsStatus: document.getElementById('settings-status'),
 };
 
 const perkModal = new bootstrap.Modal(dom.perkModalEl);
@@ -619,6 +626,59 @@ function exportActiveSessionAsMarkdown() {
   URL.revokeObjectURL(url);
 }
 
+async function loadSettings() {
+  const resp = await fetch('/api/settings');
+  const data = await resp.json();
+  if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+  const s = data.settings || {};
+  dom.searchProvider.value = s.SEARCH_PROVIDER && typeof s.SEARCH_PROVIDER.value === 'string'
+    ? s.SEARCH_PROVIDER.value
+    : '';
+  dom.searchSearxngUrl.value = s.SEARXNG_URL && typeof s.SEARXNG_URL.value === 'string'
+    ? s.SEARXNG_URL.value
+    : '';
+  dom.searchBraveKey.value = '';
+  dom.searchTavilyKey.value = '';
+  dom.searchBraveKey.placeholder = s.BRAVE_API_KEY && s.BRAVE_API_KEY.has_value
+    ? 'gespeichert – leer lassen für unverändert'
+    : 'sk-…';
+  dom.searchTavilyKey.placeholder = s.TAVILY_API_KEY && s.TAVILY_API_KEY.has_value
+    ? 'gespeichert – leer lassen für unverändert'
+    : 'tvly-…';
+  const search = data.search || {};
+  dom.searchStatus.textContent = `Aktiv: ${search.provider || 'automatisch'} (${search.quality || 'unbekannt'})`;
+  dom.settingsStatus.textContent = '';
+}
+
+async function saveSettings(event) {
+  event.preventDefault();
+  const payload = {
+    SEARCH_PROVIDER: dom.searchProvider.value,
+    SEARXNG_URL: dom.searchSearxngUrl.value.trim(),
+  };
+  const brave = dom.searchBraveKey.value.trim();
+  const tavily = dom.searchTavilyKey.value.trim();
+  if (brave) payload.BRAVE_API_KEY = brave;
+  if (tavily) payload.TAVILY_API_KEY = tavily;
+
+  dom.settingsStatus.textContent = 'Speichere …';
+  try {
+    const resp = await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (!resp.ok || data.error) throw new Error(data.error || `HTTP ${resp.status}`);
+    dom.searchBraveKey.value = '';
+    dom.searchTavilyKey.value = '';
+    await loadSettings();
+    dom.settingsStatus.textContent = 'Gespeichert.';
+  } catch (err) {
+    dom.settingsStatus.textContent = `Fehler: ${err.message}`;
+  }
+}
+
 function bindEvents() {
   dom.btnExportChat.addEventListener('click', exportActiveSessionAsMarkdown);
 
@@ -687,6 +747,13 @@ function bindEvents() {
   dom.perkForm.addEventListener('submit', handleSavePerk);
   dom.btnDeletePerk.addEventListener('click', handleDeletePerk);
   dom.btnLoadModels.addEventListener('click', loadAvailableModels);
+  dom.settingsForm.addEventListener('submit', saveSettings);
+  dom.perkModalEl.addEventListener('show.bs.modal', () => {});
+  document.getElementById('settingsModal').addEventListener('show.bs.modal', () => {
+    loadSettings().catch((err) => {
+      dom.settingsStatus.textContent = `Einstellungen konnten nicht geladen werden: ${err.message}`;
+    });
+  });
 
   dom.perkModeLocal.addEventListener('change', updateUrlPresetsForMode);
   dom.perkModeExternal.addEventListener('change', updateUrlPresetsForMode);

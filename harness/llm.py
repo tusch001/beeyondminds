@@ -172,7 +172,12 @@ def resolve_config(step: str, model: str | None = None) -> dict[str, Any]:
     default_timeout = 180.0 if local else 90.0
     timeout = float(_cfg_get("LLM_TIMEOUT") or str(default_timeout))
     temperature = float(_cfg_get("LLM_TEMPERATURE") or "0.1")
-    max_tokens = int(_cfg_get("LLM_MAX_TOKENS") or "1500")
+    default_max_tokens = 1500 if local else 3000
+    max_tokens = int(
+        _cfg_get(f"{prefix}_MAX_TOKENS")
+        or _cfg_get("LLM_MAX_TOKENS")
+        or str(default_max_tokens)
+    )
 
     if not api_key and not local:
         raise RuntimeError(
@@ -385,6 +390,8 @@ def chat(
     last_error: Exception | None = None
     for attempt in range(2):
         step_label = step if attempt == 0 else f"{step}_retry"
+        # On a JSON retry, give the model more room: explore/solve outputs can be long.
+        attempt_max_tokens = cfg["max_tokens"] if attempt == 0 else min(max(cfg["max_tokens"], 3000) * 2, 8000)
         try:
             raw, p_tok, c_tok, cost, latency_ms = _call_once(
                 client,
@@ -392,7 +399,7 @@ def chat(
                 model=cfg["model"],
                 messages=messages,
                 temperature=cfg["temperature"],
-                max_tokens=cfg["max_tokens"],
+                max_tokens=attempt_max_tokens,
                 local=cfg["local"],
             )
         except Exception as exc:
@@ -437,7 +444,14 @@ def chat(
                 messages = [
                     *messages,
                     {"role": "assistant", "content": raw[:2000]},
-                    {"role": "user", "content": "Return valid JSON only."},
+                    {
+                        "role": "user",
+                        "content": (
+                            "Your previous answer was not valid JSON (it may have been truncated). "
+                            "Return ONLY a single valid JSON object. Keep lists short (max 10 items) "
+                            "and close all brackets."
+                        ),
+                    },
                 ]
 
     raise ValueError(f"Failed to get valid JSON for step '{step}' after retry: {last_error}")
