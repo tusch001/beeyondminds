@@ -25,9 +25,18 @@ import {
   setOpenedFolder,
   setPerks,
   setRightSidebarOpen,
+  setWorkspaceFiles,
   state,
   subscribe,
 } from './state.js';
+import {
+  deleteWorkspace,
+  deleteWorkspaceFile,
+  getWorkspace,
+  serializeFilesForApi,
+  uploadWorkspaceFiles,
+  upsertWorkspace,
+} from './workspaces.js';
 
 // DOM references
 const dom = {
@@ -82,17 +91,46 @@ function autoResizeTextarea() {
   dom.chatInput.style.height = `${Math.min(dom.chatInput.scrollHeight, 180)}px`;
 }
 
+async function syncActiveWorkspace() {
+  const session = getActiveSession();
+  if (!session) {
+    setWorkspaceFiles([]);
+    return;
+  }
+  try {
+    const ws = await getWorkspace(session.id);
+    setWorkspaceFiles(ws?.files || []);
+  } catch {
+    setWorkspaceFiles([]);
+  }
+}
+
 function renderAll() {
   renderSessions(dom.sessionList, state, {
     onSelect: (id) => {
       selectSession(id);
       dom.leftSidebarWrapper.classList.remove('is-open');
+      syncActiveWorkspace();
     },
-    onDelete: (id) => deleteSession(id),
+    onDelete: (id) => {
+      deleteSession(id);
+      deleteWorkspace(id).catch(() => {});
+      syncActiveWorkspace();
+    },
   });
 
   renderFolderView(dom.folderContent, state, {
     onClear: () => clearOpenedFolder(),
+    onDeleteFile: async (fileName) => {
+      const session = getActiveSession();
+      if (!session) return;
+      try {
+        await deleteWorkspaceFile(session.id, fileName);
+        await syncActiveWorkspace();
+      } catch {
+        setFolderError(`Datei „${fileName}“ konnte nicht gelöscht werden.`);
+      }
+    },
   });
 
   renderMessages(
@@ -167,16 +205,33 @@ function openPerkModal(perk = null) {
 
 async function sendHarnessReply(userText, attachments) {
   const activePerk = getActivePerk();
+  const session = getActiveSession();
   const workdir = (activePerk && activePerk.workdir)
     || (state.openedFolder && state.openedFolder.name)
     || '';
 
+  const rawFiles = (attachments || []).map((a) => a.rawFile).filter(Boolean);
+  let serializedFiles = [];
+  if (rawFiles.length > 0) {
+    try {
+      serializedFiles = await serializeFilesForApi(rawFiles);
+    } catch {
+      serializedFiles = [];
+    }
+  }
+
   const payload = {
     message: userText || '(nur Anhänge)',
+    workspace_id: session ? session.id : '',
+    session_id: session ? session.id : '',
+    preset_id: activePerk ? activePerk.id : '',
     workdir,
     endpoint: activePerk && activePerk.url ? activePerk.url : '',
     api_key: activePerk && activePerk.apiKey ? activePerk.apiKey : '',
   };
+  if (serializedFiles.length > 0) {
+    payload.files = serializedFiles;
+  }
 
   try {
     const resp = await fetch('/api/chat', {
@@ -202,6 +257,10 @@ async function sendHarnessReply(userText, attachments) {
       attachments,
       timestamp: formatNow(),
     });
+
+    if (serializedFiles.length > 0) {
+      syncActiveWorkspace();
+    }
   } catch (err) {
     addLLMMessageToActiveSession(
       `#### Backend nicht erreichbar / Fehler\n\`${err.message}\`\n\n> Starte den Server mit \`python harness/server.py\` im Repo-Root.`,
@@ -343,12 +402,53 @@ function buildTreeFromFileList(fileList) {
   return { name: rootName, tree: mapToNodes(rootMap) };
 }
 
+async function collectFilesFromDirectoryHandle(dirHandle, prefix = '', depth = 0, maxDepth = 4) {
+  const collected = [];
+  for await (const entry of dirHandle.values()) {
+    const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.kind === 'directory') {
+      if (depth < maxDepth) {
+        const sub = await collectFilesFromDirectoryHandle(entry, relPath, depth + 1, maxDepth);
+        collected.push(...sub);
+      }
+    } else {
+      const file = await entry.getFile();
+      collected.push({ file, relPath });
+    }
+  }
+  return collected;
+}
+
+async function uploadFilesToActiveWorkspace(fileEntries) {
+  const session = getActiveSession();
+  if (!session || !fileEntries || fileEntries.length === 0) return;
+
+  const activePerk = getActivePerk();
+  try {
+    await upsertWorkspace({
+      id: session.id,
+      name: session.title || 'Neue Sitzung',
+      preset_id: activePerk ? activePerk.id : undefined,
+    });
+    const rawFiles = fileEntries.map((item) => item.file || item);
+    const serialized = await serializeFilesForApi(rawFiles);
+    if (serialized.length > 0) {
+      await uploadWorkspaceFiles(session.id, serialized);
+      await syncActiveWorkspace();
+    }
+  } catch {
+    // Backend workspace API might not be active yet; local tree still renders
+  }
+}
+
 async function handleOpenFolder() {
   if (typeof window.showDirectoryPicker === 'function') {
     try {
       const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
       const tree = await readDirectoryHandle(dirHandle);
       setOpenedFolder({ name: dirHandle.name, tree });
+      const files = await collectFilesFromDirectoryHandle(dirHandle);
+      await uploadFilesToActiveWorkspace(files);
     } catch (err) {
       if (err && err.name === 'AbortError') {
         return; // Benutzer hat die Auswahl abgebrochen
@@ -415,7 +515,14 @@ function exportActiveSessionAsMarkdown() {
 function bindEvents() {
   dom.btnExportChat.addEventListener('click', exportActiveSessionAsMarkdown);
   dom.btnNewSession.addEventListener('click', () => {
-    createSession('Neue Sitzung');
+    const session = createSession('Neue Sitzung');
+    const activePerk = getActivePerk();
+    upsertWorkspace({
+      id: session.id,
+      name: session.title,
+      preset_id: activePerk ? activePerk.id : undefined,
+    }).catch(() => {});
+    setWorkspaceFiles([]);
     dom.leftSidebarWrapper.classList.remove('is-open');
     dom.chatInput.focus();
   });
@@ -430,12 +537,13 @@ function bindEvents() {
 
   dom.btnOpenFolder.addEventListener('click', handleOpenFolder);
 
-  dom.hiddenFolderInput.addEventListener('change', (e) => {
+  dom.hiddenFolderInput.addEventListener('change', async (e) => {
     try {
-      const files = e.target.files;
-      if (!files || files.length === 0) return;
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
       const folder = buildTreeFromFileList(files);
       setOpenedFolder(folder);
+      await uploadFilesToActiveWorkspace(files);
     } catch {
       setFolderError('Der Ordnerinhalt konnte nicht gelesen werden.');
     } finally {
@@ -506,6 +614,8 @@ async function init() {
     console.error('IndexedDB konnte nicht geladen werden:', err);
     renderAll();
   }
+
+  syncActiveWorkspace();
 }
 
 init();

@@ -76,6 +76,7 @@ export const state = {
   rightSidebarOpen: true,
   openedFolder: null,
   folderError: null,
+  workspaceFiles: [],
 };
 
 export function subscribe(listener) {
@@ -194,6 +195,7 @@ export function addPendingAttachments(files, category) {
     size: file.size,
     categoryId: category.id,
     icon: category.icon,
+    rawFile: file,
   }));
   state.pendingAttachments.push(...mapped);
   notify();
@@ -233,5 +235,10 @@ export function setFolderError(message) {
 export function clearOpenedFolder() {
   state.openedFolder = null;
   state.folderError = null;
+  notify();
+}
+
+export function setWorkspaceFiles(files) {
+  state.workspaceFiles = Array.isArray(files) ? files : [];
   notify();
 }
