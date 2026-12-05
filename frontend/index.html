@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="de" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>beeyondminds – Agent Workspace</title>
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+    integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
+    crossorigin="anonymous"
+  />
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell d-flex vh-100 overflow-hidden">
+    <!-- Linke Sidebar: Sitzungshistorie & Ordner-Explorer -->
+    <div id="left-sidebar-wrapper" class="sidebar-left-wrapper position-relative d-flex flex-shrink-0">
+      <aside id="left-sidebar" class="sidebar sidebar-left d-flex flex-column border-end">
+        <div class="sidebar-header d-flex align-items-center justify-content-between p-3">
+          <span class="fw-semibold text-truncate d-flex align-items-center gap-2">
+            <i class="bi bi-stars text-accent"></i>
+            <span>Sitzungen</span>
+          </span>
+          <button
+            id="btn-new-session"
+            class="btn btn-sm btn-surface d-flex align-items-center gap-1"
+            type="button"
+            title="Neue Sitzung erstellen"
+          >
+            <i class="bi bi-plus-lg"></i>
+            <span class="d-none d-sm-inline">Neu</span>
+          </button>
+        </div>
+
+        <div class="px-2 pb-2 flex-grow-1 overflow-y-auto d-flex flex-column gap-3">
+          <ul id="session-list" class="nav flex-column gap-1"></ul>
+
+          <!-- Dateiordner-Bereich -->
+          <div class="folder-section border-top pt-3 px-1">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+              <span class="small fw-semibold text-muted-token d-flex align-items-center gap-1">
+                <i class="bi bi-folder2-open text-accent"></i>
+                <span>Arbeitsordner</span>
+              </span>
+              <button
+                id="btn-open-folder"
+                class="btn btn-xs btn-surface d-flex align-items-center gap-1"
+                type="button"
+                title="Dateiordner öffnen"
+              >
+                <i class="bi bi-folder-plus"></i>
+                <span>Öffnen</span>
+              </button>
+            </div>
+            <input
+              id="hidden-folder-input"
+              type="file"
+              class="d-none"
+              webkitdirectory
+              directory
+              multiple
+            />
+            <div id="folder-content" class="folder-content small"></div>
+          </div>
+        </div>
+
+        <div class="sidebar-footer p-3 border-top small text-muted-token d-flex align-items-center justify-content-between">
+          <span>beeyondminds UI</span>
+          <span id="active-perk-indicator" class="badge badge-surface text-truncate" style="max-width: 120px;">
+            Kein Preset
+          </span>
+        </div>
+      </aside>
+
+      <!-- Pfeil-Button zum Ein-/Ausklappen der linken Sidebar -->
+      <button
+        id="btn-collapse-left"
+        class="sidebar-edge-toggle d-flex align-items-center justify-content-center"
+        type="button"
+        title="Linke Sidebar einklappen"
+        aria-label="Linke Sidebar ein- oder ausklappen"
+        aria-expanded="true"
+        aria-controls="left-sidebar"
+      >
+        <i class="bi bi-chevron-left"></i>
+      </button>
+    </div>
+
+    <!-- Hauptbereich: Chat & Eingabe -->
+    <main class="main-area d-flex flex-column flex-grow-1 min-w-0">
+      <!-- Topbar -->
+      <header class="topbar d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+          <button
+            id="btn-toggle-left"
+            class="btn btn-sm btn-icon d-lg-none"
+            type="button"
+            aria-label="Sitzungen umschalten"
+          >
+            <i class="bi bi-layout-sidebar"></i>
+          </button>
+          <h1 id="current-session-title" class="h6 mb-0 text-truncate fw-semibold">
+            Neue Sitzung
+          </h1>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+          <button
+            id="btn-export-chat"
+            class="btn btn-sm btn-surface d-flex align-items-center gap-1"
+            type="button"
+            title="Chat als Markdown (.md) exportieren"
+          >
+            <i class="bi bi-download"></i>
+            <span class="d-none d-sm-inline">Export</span>
+          </button>
+          <button
+            id="btn-open-settings"
+            class="btn btn-sm btn-icon"
+            type="button"
+            title="Allgemeine Einstellungen"
+            aria-label="Allgemeine Einstellungen öffnen"
+            data-bs-toggle="modal"
+            data-bs-target="#settingsModal"
+          >
+            <i class="bi bi-gear fs-6"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Chat-Verlauf (UL mit dynamischen LI-Elementen) -->
+      <section id="chat-scroll-container" class="chat-container flex-grow-1 overflow-y-auto px-3 py-4">
+        <div class="chat-inner mx-auto">
+          <div id="chat-empty-state" class="empty-state text-center py-5 d-none">
+            <div class="empty-icon mb-3">
+              <i class="bi bi-chat-square-text"></i>
+            </div>
+            <h2 class="h5 fw-semibold mb-2">Wie kann ich heute helfen?</h2>
+            <p class="text-secondary small mb-0">
+              Starte eine Unterhaltung, füge Dateien hinzu oder wähle rechts ein Perk/Preset aus.
+            </p>
+          </div>
+
+          <ul id="chat-list" class="chat-list list-unstyled mb-0 d-flex flex-column gap-4"></ul>
+        </div>
+      </section>
+
+      <!-- Eingabebereich unten -->
+      <footer class="composer-wrapper px-3 pb-3 pt-2">
+        <div class="composer-inner mx-auto">
+          <!-- Datei-Dropdown über dem Eingabefeld -->
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+            <div class="dropdown">
+              <button
+                id="btn-file-type-dropdown"
+                class="btn btn-sm btn-composer-tool dropdown-toggle d-flex align-items-center gap-2"
+                type="button"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+              >
+                <i class="bi bi-paperclip"></i>
+                <span>Datei hinzufügen</span>
+              </button>
+              <ul id="file-type-menu" class="dropdown-menu shadow-lg"></ul>
+            </div>
+
+            <input id="hidden-file-input" type="file" class="d-none" multiple />
+
+            <!-- Ausgewählte Anhänge -->
+            <div id="pending-attachments" class="d-flex flex-wrap gap-1 flex-grow-1"></div>
+          </div>
+
+          <!-- Chat-Eingabeformular -->
+          <form id="chat-form" class="composer-box d-flex align-items-end gap-2 p-2">
+            <textarea
+              id="chat-input"
+              class="form-control composer-textarea border-0 shadow-none bg-transparent"
+              rows="1"
+              placeholder="Nachricht senden … (Enter zum Senden, Shift+Enter für Zeilenumbruch)"
+              aria-label="Nachricht eingeben"
+            ></textarea>
+            <button
+              id="btn-send"
+              class="btn btn-send d-flex align-items-center justify-content-center flex-shrink-0"
+              type="submit"
+              title="Senden"
+            >
+              <i class="bi bi-arrow-up"></i>
+            </button>
+          </form>
+        </div>
+      </footer>
+    </main>
+
+    <!-- Rechte Sidebar (ausklappbar): Perks / Presets -->
+    <div id="right-sidebar-wrapper" class="sidebar-right-wrapper position-relative d-flex flex-shrink-0">
+      <!-- Pfeil-Button zum Ein-/Ausklappen der rechten Sidebar -->
+      <button
+        id="btn-collapse-right"
+        class="sidebar-edge-toggle sidebar-edge-toggle-right d-flex align-items-center justify-content-center"
+        type="button"
+        title="Rechte Sidebar einklappen"
+        aria-label="Rechte Sidebar ein- oder ausklappen"
+        aria-expanded="true"
+        aria-controls="right-sidebar"
+      >
+        <i class="bi bi-chevron-right"></i>
+      </button>
+
+      <aside id="right-sidebar" class="sidebar sidebar-right d-flex flex-column border-start">
+        <div class="sidebar-header d-flex align-items-center justify-content-between p-3 border-bottom">
+          <span class="fw-semibold d-flex align-items-center gap-2">
+            <i class="bi bi-sliders text-accent"></i>
+            <span>Presets</span>
+          </span>
+          <div class="d-flex align-items-center gap-1">
+            <button
+              id="btn-add-perk"
+              class="btn btn-sm btn-primary d-flex align-items-center gap-1"
+              type="button"
+              title="Neues Preset hinzufügen"
+            >
+              <i class="bi bi-plus-lg"></i>
+              <span>Neu</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="p-3 flex-grow-1 overflow-y-auto">
+          <div id="perk-list" class="d-flex flex-column gap-2"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Modal: Allgemeine Einstellungen -->
+  <div
+    class="modal fade"
+    id="settingsModal"
+    tabindex="-1"
+    aria-labelledby="settingsModalLabel"
+    aria-hidden="true"
+  >
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content app-modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-semibold d-flex align-items-center gap-2" id="settingsModalLabel">
+            <i class="bi bi-gear text-accent"></i>
+            <span>Allgemeine Einstellungen</span>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+        </div>
+
+        <div class="modal-body">
+          <div class="settings-placeholder text-center py-4 px-3 rounded-3">
+            <i class="bi bi-sliders2 fs-3 text-accent d-block mb-2"></i>
+            <p class="fw-medium mb-1">Allgemeine Einstellungen – Platzhalter</p>
+            <p class="small text-muted-token mb-0">
+              Hier können künftig globale Optionen wie Sprache, Standardmodell, Theme oder Export-Einstellungen konfiguriert werden.
+            </p>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-surface btn-sm" data-bs-dismiss="modal">
+            Schließen
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Perk / Preset hinzufügen oder bearbeiten -->
+  <div
+    class="modal fade"
+    id="perkModal"
+    tabindex="-1"
+    aria-labelledby="perkModalLabel"
+    aria-hidden="true"
+  >
+    <div class="modal-dialog modal-dialog-centered">
+      <form id="perk-form" class="modal-content app-modal-content">
+        <div class="modal-header border-secondary-subtle">
+          <h5 class="modal-title fw-semibold" id="perkModalLabel">Perk / Preset erstellen</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+        </div>
+
+        <div class="modal-body d-flex flex-column gap-3">
+          <input type="hidden" id="perk-id" />
+
+          <div>
+            <label for="perk-name" class="form-label small fw-medium">Name</label>
+            <input
+              type="text"
+              class="form-control"
+              id="perk-name"
+              placeholder="z. B. Lokales Llama 3 / OpenRouter Prod"
+              required
+            />
+          </div>
+
+          <div>
+            <label for="perk-workdir" class="form-label small fw-medium">Arbeitsordner</label>
+            <div class="input-group">
+              <input
+                type="text"
+                class="form-control"
+                id="perk-workdir"
+                placeholder="z. B. C:\Users\Julia\Documents\Case2\beeyondminds"
+              />
+              <button
+                id="btn-pick-perk-workdir"
+                class="btn btn-outline-secondary"
+                type="button"
+                title="Ordner im Datei-Explorer auswählen"
+              >
+                <i class="bi bi-folder2-open"></i>
+              </button>
+            </div>
+            <input
+              id="hidden-perk-workdir-input"
+              type="file"
+              class="d-none"
+              webkitdirectory
+              directory
+            />
+          </div>
+
+          <div>
+            <label for="perk-url" class="form-label small fw-medium">URL</label>
+            <input
+              type="url"
+              class="form-control"
+              id="perk-url"
+              placeholder="z. B. http://localhost:8080/v1 oder https://openrouter.ai/api/v1"
+              required
+            />
+          </div>
+
+          <div>
+            <label for="perk-apikey" class="form-label small fw-medium">API Key</label>
+            <div class="input-group">
+              <input
+                type="password"
+                class="form-control"
+                id="perk-apikey"
+                placeholder="sk-..."
+                autocomplete="off"
+              />
+              <button
+                id="btn-toggle-apikey"
+                class="btn btn-outline-secondary"
+                type="button"
+                title="API Key anzeigen/verbergen"
+              >
+                <i class="bi bi-eye"></i>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <span class="form-label small fw-medium d-block mb-2">Umgebung</span>
+            <div class="btn-group w-100" role="group" aria-label="Auswahl zwischen Lokal und Extern">
+              <input
+                type="radio"
+                class="btn-check"
+                name="perk-mode"
+                id="perk-mode-local"
+                value="local"
+                checked
+              />
+              <label class="btn btn-outline-secondary" for="perk-mode-local">
+                <i class="bi bi-pc-display me-1"></i>Lokal
+              </label>
+
+              <input
+                type="radio"
+                class="btn-check"
+                name="perk-mode"
+                id="perk-mode-external"
+                value="external"
+              />
+              <label class="btn btn-outline-secondary" for="perk-mode-external">
+                <i class="bi bi-cloud me-1"></i>Extern
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer border-secondary-subtle justify-content-between">
+          <button
+            id="btn-delete-perk"
+            type="button"
+            class="btn btn-outline-danger btn-sm d-none"
+          >
+            <i class="bi bi-trash me-1"></i>Löschen
+          </button>
+          <div class="d-flex gap-2 ms-auto">
+            <button type="button" class="btn btn-surface btn-sm" data-bs-dismiss="modal">
+              Abbrechen
+            </button>
+            <button type="submit" class="btn btn-primary btn-sm">
+              Speichern
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script
+    src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+    integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
+    crossorigin="anonymous"
+  ></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
