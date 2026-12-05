@@ -1,6 +1,7 @@
 import { deletePerk, getAllPerks, savePerk } from './db.js';
 import {
   renderFileTypeDropdown,
+  renderFolderView,
   renderMessages,
   renderPendingAttachments,
   renderPerks,
@@ -9,6 +10,7 @@ import {
 import {
   addMessageToActiveSession,
   addPendingAttachments,
+  clearOpenedFolder,
   clearPendingAttachments,
   createSession,
   deleteSession,
@@ -16,6 +18,9 @@ import {
   removePendingAttachment,
   selectPerk,
   selectSession,
+  setFolderError,
+  setLeftSidebarOpen,
+  setOpenedFolder,
   setPerks,
   setRightSidebarOpen,
   state,
@@ -24,13 +29,18 @@ import {
 
 // DOM references
 const dom = {
+  leftSidebarWrapper: document.getElementById('left-sidebar-wrapper'),
   leftSidebar: document.getElementById('left-sidebar'),
+  rightSidebarWrapper: document.getElementById('right-sidebar-wrapper'),
   rightSidebar: document.getElementById('right-sidebar'),
   sessionList: document.getElementById('session-list'),
   btnNewSession: document.getElementById('btn-new-session'),
   btnToggleLeft: document.getElementById('btn-toggle-left'),
-  btnToggleRight: document.getElementById('btn-toggle-right'),
-  btnCloseRight: document.getElementById('btn-close-right'),
+  btnCollapseLeft: document.getElementById('btn-collapse-left'),
+  btnCollapseRight: document.getElementById('btn-collapse-right'),
+  btnOpenFolder: document.getElementById('btn-open-folder'),
+  hiddenFolderInput: document.getElementById('hidden-folder-input'),
+  folderContent: document.getElementById('folder-content'),
   currentSessionTitle: document.getElementById('current-session-title'),
   chatScrollContainer: document.getElementById('chat-scroll-container'),
   chatEmptyState: document.getElementById('chat-empty-state'),
@@ -73,9 +83,13 @@ function renderAll() {
   renderSessions(dom.sessionList, state, {
     onSelect: (id) => {
       selectSession(id);
-      dom.leftSidebar.classList.remove('is-open');
+      dom.leftSidebarWrapper.classList.remove('is-open');
     },
     onDelete: (id) => deleteSession(id),
+  });
+
+  renderFolderView(dom.folderContent, state, {
+    onClear: () => clearOpenedFolder(),
   });
 
   renderMessages(
@@ -96,8 +110,17 @@ function renderAll() {
     onEdit: (perk) => openPerkModal(perk),
   });
 
-  dom.rightSidebar.classList.toggle('is-collapsed', !state.rightSidebarOpen);
-  dom.btnToggleRight.setAttribute('aria-expanded', String(state.rightSidebarOpen));
+  dom.leftSidebarWrapper.classList.toggle('is-collapsed', !state.leftSidebarOpen);
+  dom.btnCollapseLeft.setAttribute('aria-expanded', String(state.leftSidebarOpen));
+  dom.btnCollapseLeft.title = state.leftSidebarOpen
+    ? 'Linke Sidebar einklappen'
+    : 'Linke Sidebar ausklappen';
+
+  dom.rightSidebarWrapper.classList.toggle('is-collapsed', !state.rightSidebarOpen);
+  dom.btnCollapseRight.setAttribute('aria-expanded', String(state.rightSidebarOpen));
+  dom.btnCollapseRight.title = state.rightSidebarOpen
+    ? 'Rechte Sidebar einklappen'
+    : 'Rechte Sidebar ausklappen';
 }
 
 function openPerkModal(perk = null) {
@@ -219,23 +242,123 @@ async function handleDeletePerk() {
   perkModal.hide();
 }
 
+function sortNodes(nodes) {
+  return nodes.sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1;
+    return a.name.localeCompare(b.name, 'de');
+  });
+}
+
+async function readDirectoryHandle(dirHandle, depth = 0, maxDepth = 4) {
+  const nodes = [];
+  for await (const entry of dirHandle.values()) {
+    if (entry.kind === 'directory') {
+      const children =
+        depth < maxDepth ? await readDirectoryHandle(entry, depth + 1, maxDepth) : [];
+      nodes.push({ name: entry.name, kind: 'directory', children });
+    } else {
+      nodes.push({ name: entry.name, kind: 'file' });
+    }
+  }
+  return sortNodes(nodes);
+}
+
+function buildTreeFromFileList(fileList) {
+  const files = Array.from(fileList || []);
+  if (files.length === 0) return { name: 'Ordner', tree: [] };
+
+  const rootName = (files[0].webkitRelativePath || '').split('/')[0] || 'Ordner';
+  const rootMap = new Map();
+
+  for (const file of files) {
+    const parts = (file.webkitRelativePath || file.name).split('/').slice(1);
+    if (parts.length === 0) continue;
+
+    let currentMap = rootMap;
+    for (let i = 0; i < parts.length; i += 1) {
+      const part = parts[i];
+      const isFile = i === parts.length - 1;
+
+      if (isFile) {
+        currentMap.set(`file:${part}`, { name: part, kind: 'file' });
+      } else {
+        const key = `dir:${part}`;
+        if (!currentMap.has(key)) {
+          currentMap.set(key, { name: part, kind: 'directory', childrenMap: new Map() });
+        }
+        currentMap = currentMap.get(key).childrenMap;
+      }
+    }
+  }
+
+  function mapToNodes(map) {
+    const nodes = [];
+    for (const entry of map.values()) {
+      if (entry.kind === 'directory') {
+        nodes.push({
+          name: entry.name,
+          kind: 'directory',
+          children: mapToNodes(entry.childrenMap),
+        });
+      } else {
+        nodes.push(entry);
+      }
+    }
+    return sortNodes(nodes);
+  }
+
+  return { name: rootName, tree: mapToNodes(rootMap) };
+}
+
+async function handleOpenFolder() {
+  if (typeof window.showDirectoryPicker === 'function') {
+    try {
+      const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+      const tree = await readDirectoryHandle(dirHandle);
+      setOpenedFolder({ name: dirHandle.name, tree });
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        return; // Benutzer hat die Auswahl abgebrochen
+      }
+      setFolderError('Der Ordner konnte nicht geöffnet werden. Bitte Berechtigungen prüfen.');
+    }
+  } else {
+    dom.hiddenFolderInput.click();
+  }
+}
+
 function bindEvents() {
   dom.btnNewSession.addEventListener('click', () => {
     createSession('Neue Sitzung');
-    dom.leftSidebar.classList.remove('is-open');
+    dom.leftSidebarWrapper.classList.remove('is-open');
     dom.chatInput.focus();
   });
 
   dom.btnToggleLeft.addEventListener('click', () => {
-    dom.leftSidebar.classList.toggle('is-open');
+    dom.leftSidebarWrapper.classList.toggle('is-open');
   });
 
-  dom.btnToggleRight.addEventListener('click', () => {
+  dom.btnCollapseLeft.addEventListener('click', () => {
+    setLeftSidebarOpen(!state.leftSidebarOpen);
+  });
+
+  dom.btnOpenFolder.addEventListener('click', handleOpenFolder);
+
+  dom.hiddenFolderInput.addEventListener('change', (e) => {
+    try {
+      const files = e.target.files;
+      if (!files || files.length === 0) return;
+      const folder = buildTreeFromFileList(files);
+      setOpenedFolder(folder);
+    } catch {
+      setFolderError('Der Ordnerinhalt konnte nicht gelesen werden.');
+    } finally {
+      e.target.value = '';
+    }
+  });
+
+  dom.btnCollapseRight.addEventListener('click', () => {
     setRightSidebarOpen(!state.rightSidebarOpen);
-  });
-
-  dom.btnCloseRight.addEventListener('click', () => {
-    setRightSidebarOpen(false);
   });
 
   dom.hiddenFileInput.addEventListener('change', (e) => {

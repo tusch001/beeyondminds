@@ -248,10 +248,10 @@ export function renderPerks(listEl, indicatorEl, state, { onSelect, onEdit }) {
         </button>
       </div>
       <div class="d-flex align-items-center gap-2 mb-2">
-        <span class="badge ${isLocal ? 'text-bg-success' : 'text-bg-primary'}">
+        <span class="badge ${isLocal ? 'badge-accent' : 'badge-surface'}">
           <i class="bi ${isLocal ? 'bi-pc-display' : 'bi-cloud'} me-1"></i>${isLocal ? 'Lokal' : 'Extern'}
         </span>
-        ${perk.apiKey ? '<span class="badge text-bg-dark border border-secondary-subtle">API Key</span>' : ''}
+        ${perk.apiKey ? '<span class="badge badge-surface">API Key</span>' : ''}
       </div>
       <div class="small text-secondary text-truncate" title="${escapeHtml(perk.url)}">
         <i class="bi bi-link-45deg me-1"></i>${escapeHtml(perk.url)}
@@ -272,4 +272,98 @@ export function renderPerks(listEl, indicatorEl, state, { onSelect, onEdit }) {
 
     listEl.appendChild(card);
   }
+}
+
+function buildFolderTreeList(nodes) {
+  const ul = document.createElement('ul');
+  ul.className = 'folder-tree';
+
+  for (const node of nodes) {
+    const li = document.createElement('li');
+
+    if (node.kind === 'directory') {
+      const details = document.createElement('details');
+      details.open = false;
+
+      const summary = document.createElement('summary');
+      summary.className = 'folder-node folder-dir-summary';
+      summary.innerHTML = `
+        <i class="bi bi-folder-fill text-accent flex-shrink-0"></i>
+        <span class="text-truncate" title="${escapeHtml(node.name)}">${escapeHtml(node.name)}</span>
+      `;
+      details.appendChild(summary);
+
+      if (node.children && node.children.length > 0) {
+        details.appendChild(buildFolderTreeList(node.children));
+      } else {
+        const empty = document.createElement('div');
+        empty.className = 'small text-muted-token ps-4 py-1';
+        empty.textContent = '(leer)';
+        details.appendChild(empty);
+      }
+
+      li.appendChild(details);
+    } else {
+      const row = document.createElement('div');
+      row.className = 'folder-node';
+      row.innerHTML = `
+        <i class="bi bi-file-earmark text-muted-token flex-shrink-0"></i>
+        <span class="text-truncate" title="${escapeHtml(node.name)}">${escapeHtml(node.name)}</span>
+      `;
+      li.appendChild(row);
+    }
+
+    ul.appendChild(li);
+  }
+
+  return ul;
+}
+
+export function renderFolderView(containerEl, state, { onClear }) {
+  containerEl.innerHTML = '';
+
+  if (state.folderError) {
+    const alert = document.createElement('div');
+    alert.className = 'alert alert-danger py-2 px-2 mb-0 small d-flex align-items-start gap-2';
+    alert.innerHTML = `
+      <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1"></i>
+      <span>${escapeHtml(state.folderError)}</span>
+    `;
+    containerEl.appendChild(alert);
+    return;
+  }
+
+  const folder = state.openedFolder;
+  if (!folder) {
+    containerEl.innerHTML = `
+      <div class="text-muted-token small px-1">
+        Kein Ordner geöffnet.
+      </div>
+    `;
+    return;
+  }
+
+  const header = document.createElement('div');
+  header.className = 'folder-header-pill d-flex align-items-center justify-content-between gap-2';
+  header.innerHTML = `
+    <div class="d-flex align-items-center gap-2 min-w-0">
+      <i class="bi bi-folder2-open text-accent flex-shrink-0"></i>
+      <span class="fw-medium text-truncate" title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</span>
+    </div>
+    <button type="button" class="btn btn-link btn-sm p-0 text-muted-token" title="Ordner schließen" aria-label="Ordner schließen">
+      <i class="bi bi-x-lg"></i>
+    </button>
+  `;
+  header.querySelector('button').addEventListener('click', onClear);
+  containerEl.appendChild(header);
+
+  if (!folder.tree || folder.tree.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'text-muted-token small px-2 pt-2';
+    empty.textContent = 'Dieser Ordner ist leer.';
+    containerEl.appendChild(empty);
+    return;
+  }
+
+  containerEl.appendChild(buildFolderTreeList(folder.tree));
 }

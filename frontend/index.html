@@ -18,35 +18,78 @@
 </head>
 <body>
   <div class="app-shell d-flex vh-100 overflow-hidden">
-    <!-- Linke Sidebar: Sitzungshistorie -->
-    <aside id="left-sidebar" class="sidebar sidebar-left d-flex flex-column border-end">
-      <div class="sidebar-header d-flex align-items-center justify-content-between p-3">
-        <span class="fw-semibold text-truncate d-flex align-items-center gap-2">
-          <i class="bi bi-stars text-accent"></i>
-          <span>Sitzungen</span>
-        </span>
-        <button
-          id="btn-new-session"
-          class="btn btn-sm btn-outline-light d-flex align-items-center gap-1"
-          type="button"
-          title="Neue Sitzung erstellen"
-        >
-          <i class="bi bi-plus-lg"></i>
-          <span class="d-none d-sm-inline">Neu</span>
-        </button>
-      </div>
+    <!-- Linke Sidebar: Sitzungshistorie & Ordner-Explorer -->
+    <div id="left-sidebar-wrapper" class="sidebar-left-wrapper position-relative d-flex flex-shrink-0">
+      <aside id="left-sidebar" class="sidebar sidebar-left d-flex flex-column border-end">
+        <div class="sidebar-header d-flex align-items-center justify-content-between p-3">
+          <span class="fw-semibold text-truncate d-flex align-items-center gap-2">
+            <i class="bi bi-stars text-accent"></i>
+            <span>Sitzungen</span>
+          </span>
+          <button
+            id="btn-new-session"
+            class="btn btn-sm btn-surface d-flex align-items-center gap-1"
+            type="button"
+            title="Neue Sitzung erstellen"
+          >
+            <i class="bi bi-plus-lg"></i>
+            <span class="d-none d-sm-inline">Neu</span>
+          </button>
+        </div>
 
-      <div class="px-2 pb-3 flex-grow-1 overflow-y-auto">
-        <ul id="session-list" class="nav flex-column gap-1"></ul>
-      </div>
+        <div class="px-2 pb-2 flex-grow-1 overflow-y-auto d-flex flex-column gap-3">
+          <ul id="session-list" class="nav flex-column gap-1"></ul>
 
-      <div class="sidebar-footer p-3 border-top small text-secondary d-flex align-items-center justify-content-between">
-        <span>beeyondminds UI</span>
-        <span id="active-perk-indicator" class="badge text-bg-secondary text-truncate" style="max-width: 120px;">
-          Kein Preset
-        </span>
-      </div>
-    </aside>
+          <!-- Dateiordner-Bereich -->
+          <div class="folder-section border-top pt-3 px-1">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+              <span class="small fw-semibold text-muted-token d-flex align-items-center gap-1">
+                <i class="bi bi-folder2-open text-accent"></i>
+                <span>Arbeitsordner</span>
+              </span>
+              <button
+                id="btn-open-folder"
+                class="btn btn-xs btn-surface d-flex align-items-center gap-1"
+                type="button"
+                title="Dateiordner öffnen"
+              >
+                <i class="bi bi-folder-plus"></i>
+                <span>Öffnen</span>
+              </button>
+            </div>
+            <input
+              id="hidden-folder-input"
+              type="file"
+              class="d-none"
+              webkitdirectory
+              directory
+              multiple
+            />
+            <div id="folder-content" class="folder-content small"></div>
+          </div>
+        </div>
+
+        <div class="sidebar-footer p-3 border-top small text-muted-token d-flex align-items-center justify-content-between">
+          <span>beeyondminds UI</span>
+          <span id="active-perk-indicator" class="badge badge-surface text-truncate" style="max-width: 120px;">
+            Kein Preset
+          </span>
+        </div>
+      </aside>
+
+      <!-- Pfeil-Button zum Ein-/Ausklappen der linken Sidebar -->
+      <button
+        id="btn-collapse-left"
+        class="sidebar-edge-toggle d-flex align-items-center justify-content-center"
+        type="button"
+        title="Linke Sidebar einklappen"
+        aria-label="Linke Sidebar ein- oder ausklappen"
+        aria-expanded="true"
+        aria-controls="left-sidebar"
+      >
+        <i class="bi bi-chevron-left"></i>
+      </button>
+    </div>
 
     <!-- Hauptbereich: Chat & Eingabe -->
     <main class="main-area d-flex flex-column flex-grow-1 min-w-0">
@@ -68,14 +111,15 @@
 
         <div class="d-flex align-items-center gap-2">
           <button
-            id="btn-toggle-right"
-            class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-2"
+            id="btn-open-settings"
+            class="btn btn-sm btn-icon"
             type="button"
-            aria-expanded="true"
-            aria-controls="right-sidebar"
+            title="Allgemeine Einstellungen"
+            aria-label="Allgemeine Einstellungen öffnen"
+            data-bs-toggle="modal"
+            data-bs-target="#settingsModal"
           >
-            <i class="bi bi-sliders"></i>
-            <span class="d-none sm-inline d-sm-inline">Perks / Presets</span>
+            <i class="bi bi-gear fs-6"></i>
           </button>
         </div>
       </header>
@@ -145,38 +189,81 @@
     </main>
 
     <!-- Rechte Sidebar (ausklappbar): Perks / Presets -->
-    <aside id="right-sidebar" class="sidebar sidebar-right d-flex flex-column border-start">
-      <div class="sidebar-header d-flex align-items-center justify-content-between p-3 border-bottom">
-        <span class="fw-semibold d-flex align-items-center gap-2">
-          <i class="bi bi-sliders text-accent"></i>
-          <span>Perks / Presets</span>
-        </span>
-        <div class="d-flex align-items-center gap-1">
-          <button
-            id="btn-add-perk"
-            class="btn btn-sm btn-primary d-flex align-items-center gap-1"
-            type="button"
-            title="Neues Perk/Preset hinzufügen"
-          >
-            <i class="bi bi-plus-lg"></i>
-            <span>Neu</span>
-          </button>
-          <button
-            id="btn-close-right"
-            class="btn btn-sm btn-icon"
-            type="button"
-            title="Sidebar einklappen"
-            aria-label="Sidebar einklappen"
-          >
-            <i class="bi bi-chevron-right"></i>
+    <div id="right-sidebar-wrapper" class="sidebar-right-wrapper position-relative d-flex flex-shrink-0">
+      <!-- Pfeil-Button zum Ein-/Ausklappen der rechten Sidebar -->
+      <button
+        id="btn-collapse-right"
+        class="sidebar-edge-toggle sidebar-edge-toggle-right d-flex align-items-center justify-content-center"
+        type="button"
+        title="Rechte Sidebar einklappen"
+        aria-label="Rechte Sidebar ein- oder ausklappen"
+        aria-expanded="true"
+        aria-controls="right-sidebar"
+      >
+        <i class="bi bi-chevron-right"></i>
+      </button>
+
+      <aside id="right-sidebar" class="sidebar sidebar-right d-flex flex-column border-start">
+        <div class="sidebar-header d-flex align-items-center justify-content-between p-3 border-bottom">
+          <span class="fw-semibold d-flex align-items-center gap-2">
+            <i class="bi bi-sliders text-accent"></i>
+            <span>Perks / Presets</span>
+          </span>
+          <div class="d-flex align-items-center gap-1">
+            <button
+              id="btn-add-perk"
+              class="btn btn-sm btn-primary d-flex align-items-center gap-1"
+              type="button"
+              title="Neues Perk/Preset hinzufügen"
+            >
+              <i class="bi bi-plus-lg"></i>
+              <span>Neu</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="p-3 flex-grow-1 overflow-y-auto">
+          <div id="perk-list" class="d-flex flex-column gap-2"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Modal: Allgemeine Einstellungen -->
+  <div
+    class="modal fade"
+    id="settingsModal"
+    tabindex="-1"
+    aria-labelledby="settingsModalLabel"
+    aria-hidden="true"
+  >
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content app-modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-semibold d-flex align-items-center gap-2" id="settingsModalLabel">
+            <i class="bi bi-gear text-accent"></i>
+            <span>Allgemeine Einstellungen</span>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
+        </div>
+
+        <div class="modal-body">
+          <div class="settings-placeholder text-center py-4 px-3 rounded-3">
+            <i class="bi bi-sliders2 fs-3 text-accent d-block mb-2"></i>
+            <p class="fw-medium mb-1">Allgemeine Einstellungen – Platzhalter</p>
+            <p class="small text-muted-token mb-0">
+              Hier können künftig globale Optionen wie Sprache, Standardmodell, Theme oder Export-Einstellungen konfiguriert werden.
+            </p>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-surface btn-sm" data-bs-dismiss="modal">
+            Schließen
           </button>
         </div>
       </div>
-
-      <div class="p-3 flex-grow-1 overflow-y-auto">
-        <div id="perk-list" class="d-flex flex-column gap-2"></div>
-      </div>
-    </aside>
+    </div>
   </div>
 
   <!-- Modal: Perk / Preset hinzufügen oder bearbeiten -->
@@ -188,7 +275,7 @@
     aria-hidden="true"
   >
     <div class="modal-dialog modal-dialog-centered">
-      <form id="perk-form" class="modal-content perk-modal-content">
+      <form id="perk-form" class="modal-content app-modal-content">
         <div class="modal-header border-secondary-subtle">
           <h5 class="modal-title fw-semibold" id="perkModalLabel">Perk / Preset erstellen</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
@@ -288,7 +375,7 @@
             <i class="bi bi-trash me-1"></i>Löschen
           </button>
           <div class="d-flex gap-2 ms-auto">
-            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">
+            <button type="button" class="btn btn-surface btn-sm" data-bs-dismiss="modal">
               Abbrechen
             </button>
             <button type="submit" class="btn btn-primary btn-sm">

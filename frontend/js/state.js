@@ -62,7 +62,10 @@ export const state = {
   perks: [],
   activePerkId: null,
   pendingAttachments: [],
+  leftSidebarOpen: true,
   rightSidebarOpen: true,
+  openedFolder: null,
+  folderError: null,
 };
 
 export function subscribe(listener) {
@@ -171,7 +174,29 @@ export function clearPendingAttachments() {
   notify();
 }
 
+export function setLeftSidebarOpen(isOpen) {
+  state.leftSidebarOpen = isOpen;
+  notify();
+}
+
 export function setRightSidebarOpen(isOpen) {
   state.rightSidebarOpen = isOpen;
+  notify();
+}
+
+export function setOpenedFolder(folder) {
+  state.openedFolder = folder;
+  state.folderError = null;
+  notify();
+}
+
+export function setFolderError(message) {
+  state.folderError = message;
+  notify();
+}
+
+export function clearOpenedFolder() {
+  state.openedFolder = null;
+  state.folderError = null;
   notify();
 }
