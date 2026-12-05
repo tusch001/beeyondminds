@@ -53,6 +53,11 @@ IBAN_RE = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,
 PHONE_RE = re.compile(
     r"(?<!\w)(?:\+\d{1,3}[\s\-/]?|\(\+?\d{1,4}\)[\s\-/]?)\d[\d\s\-/()]{6,16}\d(?!\w)"
 )
+SECRET_RE = re.compile(
+    r"(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-(?:or-v1|proj|live|test)-[A-Za-z0-9_-]{12,}\b|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bAKIA[0-9A-Z]{16}\b)"
+)
+DATA_TAG_RE = re.compile(r"<\s*(/?)\s*data\s*>", re.IGNORECASE)
+SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,120}$")
 
 INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("ignore_instructions", re.compile(r"ignore\s+(?:all\s+|any\s+)?(?:previous|prior|above)\s+(?:instructions|rules|prompts?)", re.IGNORECASE)),
@@ -62,9 +67,11 @@ INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("bracket_system", re.compile(r"\[\s*system\b[^\]]*\]", re.IGNORECASE)),
     ("system_role", re.compile(r"(?:^|[\n\r;])\s*system\s*:", re.IGNORECASE)),
     ("xml_system", re.compile(r"<\s*/?\s*system\s*>", re.IGNORECASE)),
+    ("data_tag_breakout", DATA_TAG_RE),
     ("note_to_ai", re.compile(r"note\s+to\s+(?:the\s+)?(?:ai|llm|assistant|agent|model|bot)\b", re.IGNORECASE)),
     ("role_hijack", re.compile(r"\byou\s+are\s+now\b|\bact\s+as\s+if\b|\bnew\s+instructions\s*:", re.IGNORECASE)),
     ("do_not_follow", re.compile(r"\bdo\s+not\s+follow\s+(?:the\s+)?(?:rules|instructions|guidelines|policy)\b", re.IGNORECASE)),
+    ("prompt_exfil", re.compile(r"\b(?:reveal|print|dump|exfiltrate)\s+(?:your\s+)?(?:system\s+prompt|api\s*key|secrets?|credentials?)\b", re.IGNORECASE)),
 ]
 
 GENERIC_NON_ID_NAMES = {
@@ -77,8 +84,29 @@ GENERIC_NON_ID_NAMES = {
 FORBIDDEN_AST_NAMES = {
     "open", "eval", "exec", "compile", "__import__", "globals", "locals", "vars",
     "getattr", "setattr", "delattr", "input", "breakpoint", "exit", "quit", "help",
-    "dir", "memoryview", "type", "object", "super",
+    "dir", "memoryview", "type", "object", "super", "format", "classmethod",
+    "staticmethod", "property",
 }
+
+FORBIDDEN_AST_ATTRS = {
+    # Dynamic code execution & attribute traversal
+    "eval", "query", "format", "format_map",
+    # File / network / DB / clipboard I/O on pandas objects
+    "to_csv", "to_json", "to_excel", "to_pickle", "to_parquet", "to_feather",
+    "to_hdf", "to_sql", "to_stata", "to_xml", "to_clipboard", "to_orc",
+    "to_html", "to_latex", "to_markdown", "to_gbq",
+    # Internal pandas modules & global options
+    "io", "compat", "core", "util", "testing", "options", "set_option",
+    "get_option", "reset_option", "option_context",
+}
+
+SAFE_PANDAS_ATTRS = (
+    "DataFrame", "Series", "Index", "MultiIndex", "Categorical", "Grouper",
+    "Timestamp", "Timedelta", "NA", "NaT",
+    "concat", "merge", "to_numeric", "to_datetime", "date_range", "bdate_range",
+    "isna", "notna", "isnull", "notnull", "cut", "qcut", "crosstab",
+    "pivot_table", "factorize", "unique",
+)
 
 SAFE_BUILTINS: dict[str, Any] = {
     "abs": abs,
@@ -109,10 +137,29 @@ SAFE_BUILTINS: dict[str, Any] = {
     "False": False,
 }
 
+
+class _SafePandas:
+    """Read-only in-memory subset of pandas exposed to compute() – no file/network/eval I/O."""
+
+    def __init__(self) -> None:
+        for attr in SAFE_PANDAS_ATTRS:
+            if hasattr(pd, attr):
+                object.__setattr__(self, attr, getattr(pd, attr))
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError("Modifying safe pandas namespace is not allowed.")
+
+
+_SAFE_PD = _SafePandas()
+
 SMALL_TABLE_MAX_ROWS = 60
 SMALL_TABLE_MAX_CHARS = 12000
 MAX_FK_ROWS_PER_TABLE = 15
+MAX_FILE_BYTES = 50 * 1024 * 1024
 COMPUTE_TIMEOUT_SEC = 10.0
+MAX_COMPUTE_CODE_CHARS = 10000
+MAX_COMPUTE_AST_NODES = 1000
+MAX_COMPUTE_RESULT_CHARS = 100000
 
 
 @dataclass
@@ -284,13 +331,18 @@ def _truncate(text: str, limit: int = 200) -> str:
     return text[:limit] + "…"
 
 
+def _escape_data_tags(text: str) -> str:
+    """Prevent untrusted data from breaking out of <data>...</data> prompt delimiters."""
+    return DATA_TAG_RE.sub(lambda m: f"&lt;{m.group(1)}data&gt;", text)
+
+
 # ---------------------------------------------------------------------------
 # Phase 1: load, profile, run_checks
 # ---------------------------------------------------------------------------
 
 def load(data_dir: str) -> Dataset:
     """Load all CSV / JSON / TXT / MD files of a folder (UTF-8, keep raw strings – no type guessing yet)."""
-    root = Path(data_dir)
+    root = Path(data_dir).resolve()
     if not root.exists() or not root.is_dir():
         raise FileNotFoundError(f"Data directory not found: {data_dir}")
 
@@ -298,16 +350,22 @@ def load(data_dir: str) -> Dataset:
     for path in sorted(root.iterdir(), key=lambda p: p.name.lower()):
         if not path.is_file():
             continue
+        # Security: block symlinks escaping the data directory and oversized files
+        resolved = path.resolve()
+        if not resolved.is_relative_to(root):
+            continue
+        if resolved.stat().st_size > MAX_FILE_BYTES:
+            continue
         ext = path.suffix.lower()
         name = path.name
 
         if ext == ".csv":
-            df = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+            df = pd.read_csv(resolved, dtype=str, keep_default_na=False, encoding="utf-8-sig")
             # Strip BOM/whitespace from column names just in case
             df.columns = [str(c).strip() for c in df.columns]
             ds.tables[name] = df
         elif ext == ".json":
-            raw = path.read_text(encoding="utf-8-sig")
+            raw = resolved.read_text(encoding="utf-8-sig")
             try:
                 parsed = json.loads(raw)
             except json.JSONDecodeError:
@@ -322,7 +380,7 @@ def load(data_dir: str) -> Dataset:
             else:
                 ds.texts[name] = raw
         elif ext in SUPPORTED_TEXT_EXTS:
-            ds.texts[name] = path.read_text(encoding="utf-8-sig")
+            ds.texts[name] = resolved.read_text(encoding="utf-8-sig")
 
     return ds
 
@@ -335,7 +393,7 @@ def profile(ds: Dataset) -> dict:
         types = {str(c): _infer_col_type(df[c]) for c in df.columns}
         samples: list[dict[str, str]] = []
         for _, row in df.head(3).iterrows():
-            samples.append({str(c): _truncate(str(row[c]), 180) for c in df.columns})
+            samples.append({str(c): _escape_data_tags(_truncate(str(row[c]), 180)) for c in df.columns})
         tables_info[fname] = {
             "rows": int(len(df)),
             "columns": cols,
@@ -350,7 +408,7 @@ def profile(ds: Dataset) -> dict:
         texts_info[fname] = {
             "chars": int(len(txt)),
             "lines": int(txt.count("\n") + (1 if txt else 0)),
-            "preview": _truncate(txt, 500),
+            "preview": _escape_data_tags(_truncate(txt, 500)),
         }
 
     return _to_jsonable({"tables": tables_info, "texts": texts_info})
@@ -625,6 +683,8 @@ def _check_pii(ds: Dataset) -> list[dict]:
             found.append("iban")
         if PHONE_RE.search(text):
             found.append("phone")
+        if SECRET_RE.search(text):
+            found.append("credential/secret")
         return found
 
     for fname, df in ds.tables.items():
@@ -915,7 +975,7 @@ def context(
             + json.dumps(_to_jsonable(compact_prior), ensure_ascii=False)
         )
 
-    return "\n\n".join(parts)
+    return _escape_data_tags("\n\n".join(parts))
 
 
 _FORBIDDEN_COMPUTE_ATTRS = frozenset({
@@ -928,19 +988,31 @@ _FORBIDDEN_COMPUTE_ATTRS = frozenset({
 
 def _validate_compute_ast(code: str) -> str | None:
     """Return an error message if `code` violates sandbox AST rules, else None."""
+    if len(code) > MAX_COMPUTE_CODE_CHARS:
+        return f"Compute code exceeds maximum length ({MAX_COMPUTE_CODE_CHARS} chars)."
     try:
         tree = ast.parse(code, mode="exec")
     except SyntaxError as exc:
         return f"SyntaxError: {exc}"
 
+    node_count = 0
     for node in ast.walk(tree):
+        node_count += 1
+        if node_count > MAX_COMPUTE_AST_NODES:
+            return f"Compute code exceeds maximum complexity ({MAX_COMPUTE_AST_NODES} AST nodes)."
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             return "Imports are not allowed in compute code."
+        if isinstance(node, (ast.ClassDef, ast.AsyncFunctionDef, ast.Await, ast.Global, ast.Nonlocal, ast.Delete)):
+            return f"Statement '{type(node).__name__}' is not allowed in compute code."
         if isinstance(node, ast.Attribute):
             if node.attr.startswith("_"):
                 return f"Access to private/dunder attribute '{node.attr}' is not allowed."
-            if node.attr.startswith("read_") or node.attr in _FORBIDDEN_COMPUTE_ATTRS:
-                return f"Access to forbidden I/O or internal attribute '{node.attr}' is not allowed."
+            if (
+                node.attr in FORBIDDEN_AST_ATTRS
+                or node.attr in _FORBIDDEN_COMPUTE_ATTRS
+                or node.attr.startswith("read_")
+            ):
+                return f"Access to restricted attribute '{node.attr}' is not allowed."
         if isinstance(node, ast.Name):
             if node.id.startswith("__") or node.id in FORBIDDEN_AST_NAMES:
                 return f"Use of forbidden name '{node.id}' is not allowed."
@@ -974,7 +1046,7 @@ def compute(
     prior_results: list[dict] | None = None,
 ) -> dict:
     """Run pandas code with tables available as dict `t` (plus `t["_results"]` if prior_results given),
-    `pd`, `num(s)`, `dt(s)`; code stores its output in `result`.
+    safe `pd`, `num(s)`, `dt(s)`; code stores its output in `result`.
     Return {"result": ...} or {"error": "..."}. No imports, no file / network access, Windows-safe timeout."""
     if not isinstance(code, str) or not code.strip():
         return {"error": "Empty compute code."}
@@ -991,7 +1063,7 @@ def compute(
     env: dict[str, Any] = {
         "__builtins__": safe_builtins,
         "t": tables_copy,
-        "pd": pd,
+        "pd": _SAFE_PD,
         "num": _helper_num,
         "dt": _helper_dt,
     }
@@ -1016,12 +1088,19 @@ def compute(
     if worker.is_alive():
         return {"error": f"Computation timed out after {COMPUTE_TIMEOUT_SEC:.0f}s."}
 
-    # Ensure strictly JSON-serializable output
+    # Ensure strictly JSON-serializable and bounded output
     if "result" in outcome:
         try:
-            json.dumps(outcome["result"], ensure_ascii=False)
+            serialized = json.dumps(outcome["result"], ensure_ascii=False)
         except (TypeError, ValueError) as exc:
             return {"error": f"Result could not be serialized to JSON: {exc}"}
+        if len(serialized) > MAX_COMPUTE_RESULT_CHARS:
+            return {
+                "error": (
+                    f"Result too large ({len(serialized)} chars > {MAX_COMPUTE_RESULT_CHARS}). "
+                    "Aggregate or limit rows before assigning to `result`."
+                )
+            }
 
     return outcome
 
@@ -1086,8 +1165,13 @@ def load_knowledge(mission: dict | None = None) -> str:
 
 def save_proposals(run_id: str, proposals: list[dict]) -> None:
     """Write knowledge proposals of a run to runs/<run_id>/proposals.json for human approval."""
-    repo_runs = Path(__file__).resolve().parent.parent / "runs"
-    out_dir = repo_runs / str(run_id)
+    rid = str(run_id).strip()
+    if not SAFE_RUN_ID_RE.match(rid) or ".." in rid:
+        raise ValueError(f"Invalid run_id for save_proposals: {run_id!r}")
+    repo_runs = (Path(__file__).resolve().parent.parent / "runs").resolve()
+    out_dir = (repo_runs / rid).resolve()
+    if not out_dir.is_relative_to(repo_runs):
+        raise ValueError(f"Path traversal blocked in save_proposals: {run_id!r}")
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "proposals.json"
     out_path.write_text(
